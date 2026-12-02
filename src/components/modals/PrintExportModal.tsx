@@ -1,3 +1,4 @@
+import { getMonthlyScheduleProviders } from '../../utils/providerVisibility';
 import React, { useState, useEffect } from 'react';
 import { X, FileDown, Printer, Copy, Check, ExternalLink, FileSpreadsheet } from 'lucide-react';
 import { useSchedule } from '../../context/ScheduleContext';
@@ -11,13 +12,15 @@ interface PrintExportModalProps {
 
 export const PrintExportModal: React.FC<PrintExportModalProps> = ({ isOpen, onClose }) => {
   const {
-    providers,
+    providers: allProviders,
     assignments,
     currentYear,
     currentMonthIndex,
     departments,
     activeRegime,
   } = useSchedule();
+
+  const providers = getMonthlyScheduleProviders(allProviders, currentYear, currentMonthIndex);
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [downloadSuccess, setDownloadSuccess] = useState(false);

@@ -1,3 +1,4 @@
+import { getMonthlyScheduleProviders } from './providerVisibility';
 import type jsPDF from 'jspdf';
 import { Provider, ShiftAssignment, WorkRegime } from '../types';
 import { MONTH_NAMES_PT, DAYS_SHORT_PT, getMonthDaysArray } from './dateUtils';
@@ -27,7 +28,7 @@ export async function generateEscalaPDF({
   });
 
   // Filter providers by selected regime
-  const regimeProviders = providers.filter(p => (p.regime || '12x36') === regime);
+  const regimeProviders = getMonthlyScheduleProviders(providers, currentYear, currentMonthIndex).filter(p => (p.regime || '12x36') === regime);
 
   const monthName = MONTH_NAMES_PT[currentMonthIndex];
   const days = getMonthDaysArray(currentYear, currentMonthIndex);
@@ -326,7 +327,7 @@ export function exportEscalaToCSV({
 }: GeneratePDFParams): void {
   const monthName = MONTH_NAMES_PT[currentMonthIndex];
   const days = getMonthDaysArray(currentYear, currentMonthIndex);
-  const regimeProviders = providers.filter(p => (p.regime || '12x36') === regime);
+  const regimeProviders = getMonthlyScheduleProviders(providers, currentYear, currentMonthIndex).filter(p => (p.regime || '12x36') === regime);
 
   let csv = '\uFEFF'; // UTF-8 BOM for Microsoft Excel
   csv += `ESCALA TÉCNICA OPERACIONAL ${regime.toUpperCase()} - ${monthName.toUpperCase()} / ${currentYear}\r\n`;

@@ -1,3 +1,4 @@
+import { getMonthlyScheduleProviders } from '../utils/providerVisibility';
 import React from 'react';
 import { useSchedule } from '../context/ScheduleContext';
 import { getMonthDaysArray, MONTH_NAMES_PT, DAYS_SHORT_PT } from '../utils/dateUtils';
@@ -11,12 +12,14 @@ export const PrintScheduleView: React.FC<PrintScheduleViewProps> = ({ onClose })
   const {
     currentYear,
     currentMonthIndex,
-    providers,
+    providers: allProviders,
     assignments,
     shiftTypes,
     departments,
     isPublished,
   } = useSchedule();
+
+  const providers = getMonthlyScheduleProviders(allProviders, currentYear, currentMonthIndex);
 
   const days = getMonthDaysArray(currentYear, currentMonthIndex);
 

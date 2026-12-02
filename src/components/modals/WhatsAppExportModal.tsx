@@ -1,3 +1,4 @@
+import { getMonthlyScheduleProviders } from '../../utils/providerVisibility';
 import React, { useState } from 'react';
 import {
   X,
@@ -22,11 +23,13 @@ export const WhatsAppExportModal: React.FC<WhatsAppExportModalProps> = ({ isOpen
   const {
     currentYear,
     currentMonthIndex,
-    providers,
+    providers: allProviders,
     assignments,
     departments,
     activeRegime,
   } = useSchedule();
+
+  const providers = getMonthlyScheduleProviders(allProviders, currentYear, currentMonthIndex);
 
   const [exportType, setExportType] = useState<'link_invite' | 'month_summary' | 'day_schedule'>('link_invite');
   const [selectedDayNumber, setSelectedDayNumber] = useState<number>(() => {

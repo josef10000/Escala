@@ -1,3 +1,4 @@
+import { getMonthlyScheduleProviders } from '../../utils/providerVisibility';
 import React, { useState, useRef, useEffect } from 'react';
 import { useSchedule } from '../../context/ScheduleContext';
 import { getMonthDaysArray, MONTH_NAMES_PT, DAYS_SHORT_PT } from '../../utils/dateUtils';
@@ -62,7 +63,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
     goToPreviousMonth,
     goToNextMonth,
     goToToday,
-    providers,
+    providers: allProviders,
     assignments,
     swapRequests,
     shiftSaleOffers,
@@ -85,6 +86,8 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
     filters,
     setFilters,
   } = useSchedule();
+
+  const providers = getMonthlyScheduleProviders(allProviders, currentYear, currentMonthIndex);
 
   // Modals state
   const [absenceModalOpen, setAbsenceModalOpen] = useState(false);

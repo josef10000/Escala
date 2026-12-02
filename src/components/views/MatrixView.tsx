@@ -1,3 +1,4 @@
+import { getMonthlyScheduleProviders } from '../../utils/providerVisibility';
 import React from 'react';
 import { useSchedule } from '../../context/ScheduleContext';
 import { getMonthDaysArray, DAYS_SHORT_PT } from '../../utils/dateUtils';
@@ -16,13 +17,15 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
   const {
     currentYear,
     currentMonthIndex,
-    providers,
+    providers: allProviders,
     assignments,
     shiftTypes,
     role,
     activeProviderId,
     filters,
   } = useSchedule();
+
+  const providers = getMonthlyScheduleProviders(allProviders, currentYear, currentMonthIndex);
 
   const daysInMonth = getMonthDaysArray(currentYear, currentMonthIndex);
 

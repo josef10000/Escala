@@ -44,6 +44,7 @@ export interface Provider {
   deductionMode?: 'fixed_value' | 'percentage_of_bonus'; // Descontar em valor fixo ou % do bônus
   deductionPerMinuteLate?: number; // Desconto por minuto de atraso (R$ ou %)
   deductionPerAbsence?: number; // Desconto por falta injustificada (R$ ou %)
+  excludedScheduleMonths?: string[]; // YYYY-MM, hide only in these monthly schedules
   status: 'active' | 'vacation' | 'inactive';
 }
 
