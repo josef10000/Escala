@@ -1,3 +1,13 @@
+import {
+  PENDING_SCHEDULE_KEY,
+  readPendingScheduleWrite,
+  storePendingScheduleWrite,
+  mergePendingScheduleWrite,
+  applyPendingScheduleWrite,
+  acknowledgePendingScheduleWrite,
+  pendingSchedulePayload,
+  type PendingScheduleWrite,
+} from '../lib/pendingScheduleWrites';
 import { collectAssignmentChanges, collectWeekendChanges, hasStoredScheduleMonth, type ScheduleCellChanges } from '../utils/scheduleCellChanges';
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
@@ -34,7 +44,7 @@ import {
 } from '../data/weekendData';
 import { formatDateToISO } from '../utils/dateUtils';
 import { db } from '../lib/firebase';
-import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { doc, onSnapshot, setDoc, runTransaction, type DocumentData } from 'firebase/firestore';
 import {
   applyIncomingCloudSnapshot,
   sanitizeForFirestore,
@@ -111,6 +121,10 @@ interface ScheduleContextType {
 
   // Data & Metadata
   isSyncing: boolean;
+  hasPendingScheduleChanges: boolean;
+  isSavingSchedule: boolean;
+  scheduleSyncError: string | null;
+  retryScheduleSync: () => void;
   lastUpdatedAt: string;
   lastUpdatedBy: string | null;
   providers: Provider[];
@@ -435,12 +449,22 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { '2026-10': true };
     }
   });
+  const [pendingScheduleWrite, setPendingScheduleWrite] = useState(readPendingScheduleWrite);
+  const pendingScheduleWriteRef = useRef<PendingScheduleWrite | null>(pendingScheduleWrite);
+  const scheduleWriteInFlight = useRef(false);
+  const scheduleRetryAfter = useRef(0);
+  const [isSavingSchedule, setIsSavingSchedule] = useState(false);
+  const [scheduleSyncError, setScheduleSyncError] = useState<string | null>(null);
+
   const [cellChanges, setCellChanges] = useState<ScheduleCellChanges>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.CELL_CHANGES) || '{}');
-      return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+      return {
+        ...(saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {}),
+        ...pendingScheduleWriteRef.current?.fields.cellChanges,
+      };
     } catch {
-      return {};
+      return pendingScheduleWriteRef.current?.fields.cellChanges || {};
     }
   });
   const cellChangesRef = useRef(cellChanges);
@@ -506,11 +530,15 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const hasOctober = hasStoredScheduleMonth(parsed, cellChanges, '2026-10');
       const octSeed = hasOctober ? [] : seed.filter(s => s.date.startsWith('2026-10-'));
       
-      const merged = [...parsed, ...octSeed, ...novSeed];
+      const merged = applyPendingScheduleWrite(
+        { assignments: [...parsed, ...octSeed, ...novSeed] }, pendingScheduleWriteRef.current,
+      ).assignments || [];
       localStorage.setItem(STORAGE_KEYS.ASSIGNMENTS, JSON.stringify(merged));
       return merged;
     } catch {
-      return generateInitialAssignments();
+      return applyPendingScheduleWrite(
+        { assignments: generateInitialAssignments() }, pendingScheduleWriteRef.current,
+      ).assignments || [];
     }
   });
 
@@ -682,9 +710,14 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [weekendAssignments, setWeekendAssignments] = useState<Record<string, Record<string, string>>>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.WEEKEND_ASSIGNMENTS);
-      return saved ? JSON.parse(saved) : INITIAL_WEEKEND_ASSIGNMENTS;
+      return applyPendingScheduleWrite(
+        { weekendAssignments: saved ? JSON.parse(saved) : INITIAL_WEEKEND_ASSIGNMENTS },
+        pendingScheduleWriteRef.current,
+      ).weekendAssignments || {};
     } catch {
-      return INITIAL_WEEKEND_ASSIGNMENTS;
+      return applyPendingScheduleWrite(
+        { weekendAssignments: INITIAL_WEEKEND_ASSIGNMENTS }, pendingScheduleWriteRef.current,
+      ).weekendAssignments || {};
     }
   });
 
@@ -846,7 +879,9 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       (docSnap) => {
         setIsSyncing(false);
         if (docSnap.exists()) {
-          const data = docSnap.data();
+          pendingScheduleWriteRef.current = readPendingScheduleWrite();
+          setPendingScheduleWrite(pendingScheduleWriteRef.current);
+          const data: DocumentData = applyPendingScheduleWrite(docSnap.data(), pendingScheduleWriteRef.current);
           if (data.cellChanges && typeof data.cellChanges === 'object') {
             cellChangesRef.current = data.cellChanges;
             setCellChanges(data.cellChanges);
@@ -956,8 +991,9 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             setLastUpdatedByState(data.lastUpdatedBy);
             localStorage.setItem(STORAGE_KEYS.LAST_UPDATED_BY, data.lastUpdatedBy);
           }
-        } else {
-          // Document does not exist yet: seed Firebase
+        } else if (!docSnap.metadata.fromCache) {
+          // A cache miss while offline must never replace an existing schedule with seeds.
+          // Document does not exist on the server: seed Firebase
           const nowStr = new Date().toISOString();
           const initialData = {
             providers: INITIAL_PROVIDERS,
@@ -1068,6 +1104,26 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
       setLastUpdatedByState(activeLeader);
       localStorage.setItem(STORAGE_KEYS.LAST_UPDATED, nowStr);
       localStorage.setItem(STORAGE_KEYS.LAST_UPDATED_BY, activeLeader);
+      if (updates.assignments || updates.weekendAssignments) {
+        const pending = mergePendingScheduleWrite(
+          readPendingScheduleWrite(),
+          { assignments, weekendAssignments },
+          payload,
+        );
+        pendingScheduleWriteRef.current = pending;
+        setPendingScheduleWrite(pending);
+        storePendingScheduleWrite(pending);
+        const local = applyPendingScheduleWrite({ assignments, weekendAssignments }, pending);
+        if (local.assignments) {
+          setAssignments(local.assignments);
+          localStorage.setItem(STORAGE_KEYS.ASSIGNMENTS, JSON.stringify(local.assignments));
+        }
+        if (local.weekendAssignments) {
+          setWeekendAssignments(local.weekendAssignments);
+          localStorage.setItem(STORAGE_KEYS.WEEKEND_ASSIGNMENTS, JSON.stringify(local.weekendAssignments));
+        }
+        return flushPendingScheduleWrites();
+      }
       await setDoc(scheduleDocRef, payload, { merge: true });
       return true;
     } catch (e: any) {
@@ -1086,6 +1142,79 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
       return false;
     }
   };
+
+  async function flushPendingScheduleWrites(): Promise<boolean> {
+    if (scheduleWriteInFlight.current || Date.now() < scheduleRetryAfter.current) return false;
+    const pending = readPendingScheduleWrite();
+    pendingScheduleWriteRef.current = pending;
+    setPendingScheduleWrite(pending);
+    if (!pending) return true;
+    scheduleWriteInFlight.current = true;
+    setIsSavingSchedule(true);
+    try {
+      const ref = doc(db, 'schedule_store', 'main');
+      await runTransaction(db, async transaction => {
+        const snapshot = await transaction.get(ref);
+        const payload = pendingSchedulePayload(snapshot.data() || {}, pending);
+        transaction.set(ref, sanitizeForFirestore(payload), { merge: true });
+      }, { maxAttempts: 1 });
+      const current = readPendingScheduleWrite();
+      const remaining = current ? acknowledgePendingScheduleWrite(current, pending) : null;
+      storePendingScheduleWrite(remaining);
+      pendingScheduleWriteRef.current = remaining;
+      setPendingScheduleWrite(remaining);
+      setScheduleSyncError(null);
+      scheduleRetryAfter.current = 0;
+      return true;
+    } catch (error: any) {
+      const quotaExceeded = error?.code === 'resource-exhausted';
+      setScheduleSyncError(quotaExceeded
+        ? 'A cota diária do Firebase foi atingida. As alterações estão salvas neste navegador e aguardam sincronização.'
+        : 'Não foi possível sincronizar. As alterações estão salvas neste navegador para uma nova tentativa.');
+      scheduleRetryAfter.current = Date.now() + (quotaExceeded ? 60 * 60 * 1000 : 60 * 1000);
+      console.warn('Alterações da escala aguardando sincronização:', error);
+      return false;
+    } finally {
+      scheduleWriteInFlight.current = false;
+      setIsSavingSchedule(false);
+      if (pendingScheduleWriteRef.current && scheduleRetryAfter.current === 0) {
+        window.setTimeout(() => void flushPendingScheduleWrites(), 300);
+      }
+    }
+  }
+
+  const retryScheduleSync = () => {
+    scheduleRetryAfter.current = 0;
+    void flushPendingScheduleWrites();
+  };
+
+  useEffect(() => {
+    const retry = () => void flushPendingScheduleWrites();
+    const syncPendingFromOtherTab = (event: StorageEvent) => {
+      if (event.key !== PENDING_SCHEDULE_KEY) return;
+      const pending = readPendingScheduleWrite();
+      pendingScheduleWriteRef.current = pending;
+      setPendingScheduleWrite(pending);
+      if (pending) {
+        setAssignments(current =>
+          applyPendingScheduleWrite({ assignments: current }, pending).assignments || current
+        );
+        setWeekendAssignments(current =>
+          applyPendingScheduleWrite({ weekendAssignments: current }, pending).weekendAssignments || current
+        );
+        setCellChanges(current => ({ ...current, ...pending.fields.cellChanges }));
+      }
+    };
+    retry();
+    window.addEventListener('online', retry);
+    window.addEventListener('storage', syncPendingFromOtherTab);
+    const timer = window.setInterval(retry, 60_000);
+    return () => {
+      window.removeEventListener('online', retry);
+      window.removeEventListener('storage', syncPendingFromOtherTab);
+      window.clearInterval(timer);
+    };
+  }, []);
 
   // Local storage save backups
   useEffect(() => {
@@ -2419,6 +2548,10 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
         logoutProvider,
 
         isSyncing,
+        hasPendingScheduleChanges: pendingScheduleWrite !== null,
+        isSavingSchedule,
+        scheduleSyncError,
+        retryScheduleSync,
         lastUpdatedAt,
         lastUpdatedBy,
         providers,

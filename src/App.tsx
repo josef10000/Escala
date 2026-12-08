@@ -1,3 +1,4 @@
+import { ScheduleSyncNotice } from './components/ScheduleSyncNotice';
 import React, { Suspense, lazy, useState } from 'react';
 import { ScheduleProvider, useSchedule } from './context/ScheduleContext';
 import { Navbar } from './components/Navbar';
@@ -258,6 +259,7 @@ function ScheduleAppContent() {
 
       {activeModule !== 'escala' ? (
         <div className="pt-[98px] md:pt-16 flex-1 flex flex-col min-h-0 overflow-hidden">
+          <ScheduleSyncNotice />
           <Suspense fallback={<ModuleLoadingFallback />}>
             {activeModule === 'gestor_feedbacks' ? (
               <GestorFeedbacksPage />
@@ -279,6 +281,7 @@ function ScheduleAppContent() {
         <>
           {/* 📱 MOBILE ESCALA VIEW (< 768px) — Plugged into the same unified Navbar shell */}
           <div className="md:hidden pt-[98px] flex-1 flex flex-col bg-[#090A0F]">
+          <ScheduleSyncNotice />
             <Suspense fallback={<ModuleLoadingFallback />}>
               <MobileScheduleView
                 onRequestSwap={() => setQuickSwapModalOpen(true)}
@@ -298,6 +301,7 @@ function ScheduleAppContent() {
           {/* 🖥️ DESKTOP ESCALA VIEW (>= 768px) */}
           <div className="hidden md:flex flex-col flex-1">
             <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-20 pb-10 space-y-4">
+          <ScheduleSyncNotice />
               <Suspense fallback={<ModuleLoadingFallback />}>
                 {viewMode !== 'my-schedule' &&
                   viewMode !== 'personal-calendar' &&
