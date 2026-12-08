@@ -1,3 +1,4 @@
+import { collectAssignmentChanges, collectWeekendChanges, hasStoredScheduleMonth, type ScheduleCellChanges } from '../utils/scheduleCellChanges';
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   Department,
@@ -116,6 +117,7 @@ interface ScheduleContextType {
   shiftTypes: ShiftType[];
   departments: Department[];
   assignments: ShiftAssignment[];
+  cellChanges: ScheduleCellChanges;
   swapRequests: SwapRequest[];
   scheduleRequests: ScheduleRequest[];
   attendanceIncidents: AttendanceIncident[];
@@ -232,6 +234,7 @@ interface ScheduleContextType {
 const ScheduleContext = createContext<ScheduleContextType | undefined>(undefined);
 
 const STORAGE_KEYS = {
+  CELL_CHANGES: 'escalapro_cell_changes_v1',
   ROLE: 'escalapro_role_oct2026_v1',
   ACTIVE_PROVIDER: 'escalapro_active_provider_oct2026_v1',
   PROVIDERS: 'escalapro_providers_oct2026_v1',
@@ -432,6 +435,16 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       return { '2026-10': true };
     }
   });
+  const [cellChanges, setCellChanges] = useState<ScheduleCellChanges>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.CELL_CHANGES) || '{}');
+      return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+    } catch {
+      return {};
+    }
+  });
+  const cellChangesRef = useRef(cellChanges);
+
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string>(() => {
     return localStorage.getItem(STORAGE_KEYS.LAST_UPDATED) || new Date().toISOString();
@@ -485,11 +498,12 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.ASSIGNMENTS);
       let parsed = saved ? JSON.parse(saved) : [];
-      // Remove September and stale November assignments so exact image data is always loaded
-      parsed = parsed.filter((a: ShiftAssignment) => a.date && !a.date.startsWith('2026-09-') && !a.date.startsWith('2026-11-'));
+      // Preserve edited schedules and seed the original months only when missing.
+      parsed = parsed.filter((a: ShiftAssignment) => a.date && !a.date.startsWith('2026-09-'));
       const seed = generateInitialAssignments();
-      const novSeed = seed.filter(s => s.date.startsWith('2026-11-'));
-      const hasOctober = parsed.some((a: ShiftAssignment) => a.date && a.date.startsWith('2026-10-'));
+      const hasNovember = hasStoredScheduleMonth(parsed, cellChanges, '2026-11');
+      const novSeed = hasNovember ? [] : seed.filter(s => s.date.startsWith('2026-11-'));
+      const hasOctober = hasStoredScheduleMonth(parsed, cellChanges, '2026-10');
       const octSeed = hasOctober ? [] : seed.filter(s => s.date.startsWith('2026-10-'));
       
       const merged = [...parsed, ...octSeed, ...novSeed];
@@ -710,20 +724,20 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const updateWeekendCell = (dateStr: string, columnId: string, value: string) => {
-    setWeekendAssignments(prev => {
-      const daySlots = { ...(prev[dateStr] || {}) };
-      if (!value || value.trim() === '') {
-        delete daySlots[columnId];
-      } else {
-        daySlots[columnId] = value.trim();
-      }
-      const updated = { ...prev, [dateStr]: daySlots };
-      try {
-        localStorage.setItem(STORAGE_KEYS.WEEKEND_ASSIGNMENTS, JSON.stringify(updated));
-      } catch (_) {}
-      syncToFirebase({ weekendAssignments: updated } as any);
-      return updated;
-    });
+    const daySlots = { ...(weekendAssignments[dateStr] || {}) };
+    if (!value.trim()) {
+      delete daySlots[columnId];
+    } else {
+      daySlots[columnId] = value.trim();
+    }
+    const updated = { ...weekendAssignments, [dateStr]: daySlots };
+    setWeekendAssignments(updated);
+    try {
+      localStorage.setItem(STORAGE_KEYS.WEEKEND_ASSIGNMENTS, JSON.stringify(updated));
+    } catch (error) {
+      console.warn('Não foi possível salvar a escala localmente:', error);
+    }
+    void syncToFirebase({ weekendAssignments: updated });
   };
 
   const clearWeekendCell = (dateStr: string, columnId: string) => {
@@ -808,9 +822,9 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           return a;
         });
 
-      const novSeed = seed.filter(s => s.date.startsWith('2026-11-'));
-      clean = clean.filter(a => a.date && !a.date.startsWith('2026-11-'));
-      const hasOct = clean.some(a => a.date && a.date.startsWith('2026-10-'));
+      const hasNovember = hasStoredScheduleMonth(clean, cellChanges, '2026-11');
+      const novSeed = hasNovember ? [] : seed.filter(s => s.date.startsWith('2026-11-'));
+      const hasOct = hasStoredScheduleMonth(clean, cellChanges, '2026-10');
       const octSeed = hasOct ? [] : seed.filter(s => s.date.startsWith('2026-10-'));
       const finalAssignments = [...clean, ...octSeed, ...novSeed];
       
@@ -833,6 +847,11 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setIsSyncing(false);
         if (docSnap.exists()) {
           const data = docSnap.data();
+          if (data.cellChanges && typeof data.cellChanges === 'object') {
+            cellChangesRef.current = data.cellChanges;
+            setCellChanges(data.cellChanges);
+            localStorage.setItem(STORAGE_KEYS.CELL_CHANGES, JSON.stringify(data.cellChanges));
+          }
           let purgedProviderIds = new Set<string>();
           if (data.providers && Array.isArray(data.providers)) {
             const { cleaned, removedIds } = sanitizeAttendantProviders(data.providers);
@@ -853,12 +872,12 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               (a: any) =>
                 a.date &&
                 !a.date.startsWith('2026-09-') &&
-                !a.date.startsWith('2026-11-') &&
                 !purgedProviderIds.has(a.providerId)
             );
             const seedAssignments = generateInitialAssignments();
-            const novSeed = seedAssignments.filter(a => a.date && a.date.startsWith('2026-11-'));
-            const hasOctober = loadedAssignments.some((a: any) => a.date && a.date.startsWith('2026-10-'));
+            const hasNovember = hasStoredScheduleMonth(loadedAssignments, data.cellChanges || {}, '2026-11');
+            const novSeed = hasNovember ? [] : seedAssignments.filter(a => a.date && a.date.startsWith('2026-11-'));
+            const hasOctober = hasStoredScheduleMonth(loadedAssignments, data.cellChanges || {}, '2026-10');
             const octSeed = hasOctober ? [] : seedAssignments.filter(a => a.date && a.date.startsWith('2026-10-'));
             
             loadedAssignments = [...loadedAssignments, ...octSeed, ...novSeed];
@@ -1023,11 +1042,27 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
     try {
       const scheduleDocRef = doc(db, 'schedule_store', 'main');
       const nowStr = new Date().toISOString();
-      const activeLeader = sessionStorage.getItem(STORAGE_KEYS.LEADER_NAME) || localStorage.getItem(STORAGE_KEYS.LEADER_NAME) || 'Líder';
+      const activeLeader = isLeaderAuthenticated
+        ? leaderName || 'Líder'
+        : providers.find(provider => provider.id === authenticatedProviderId)?.name || 'Operador';
+      const changes = {
+        ...(updates.assignments
+          ? collectAssignmentChanges(assignments, updates.assignments, shiftTypes, departments, nowStr, activeLeader)
+          : {}),
+        ...(updates.weekendAssignments
+          ? collectWeekendChanges(weekendAssignments, updates.weekendAssignments, nowStr, activeLeader)
+          : {}),
+      };
+      if (Object.keys(changes).length > 0) {
+        cellChangesRef.current = { ...cellChangesRef.current, ...changes };
+        setCellChanges(cellChangesRef.current);
+        localStorage.setItem(STORAGE_KEYS.CELL_CHANGES, JSON.stringify(cellChangesRef.current));
+      }
       const payload = sanitizeForFirestore({
         updatedAt: nowStr,
         lastUpdatedBy: activeLeader,
-        ...updates
+        ...updates,
+        ...(Object.keys(changes).length > 0 ? { cellChanges: changes } : {}),
       });
       setLastUpdatedAt(nowStr);
       setLastUpdatedByState(activeLeader);
@@ -2390,6 +2425,7 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
         shiftTypes,
         departments,
         assignments,
+        cellChanges,
         swapRequests,
         scheduleRequests,
         attendanceIncidents,

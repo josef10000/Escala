@@ -1,3 +1,5 @@
+import { useScheduleCellChangeTooltip } from '../ScheduleCellChangeTooltip';
+import { scheduleCellKey, describeScheduleChange } from '../../utils/scheduleCellChanges';
 import React, { useState } from 'react';
 import { useSchedule } from '../../context/ScheduleContext';
 import { getMonthDaysArray, MONTH_NAMES_PT, formatShortDate } from '../../utils/dateUtils';
@@ -41,6 +43,7 @@ export const WeekendScheduleView: React.FC<WeekendScheduleViewProps> = ({ onOpen
     isLeaderAuthenticated,
     weekendColumns,
     weekendAssignments,
+    cellChanges,
     addWeekendColumn,
     renameWeekendColumn,
     deleteWeekendColumn,
@@ -48,6 +51,7 @@ export const WeekendScheduleView: React.FC<WeekendScheduleViewProps> = ({ onOpen
     clearWeekendCell,
     clonePreviousMonthWeekendSchedule,
   } = useSchedule();
+  const changeTooltip = useScheduleCellChangeTooltip();
 
   const monthName = MONTH_NAMES_PT[currentMonthIndex];
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -593,6 +597,7 @@ export const WeekendScheduleView: React.FC<WeekendScheduleViewProps> = ({ onOpen
 
                       {/* Dynamic Columns */}
                       {weekendColumns.map(col => {
+                        const cellChange = cellChanges[scheduleCellKey(`weekend-${col.id}`, row.dateStr)];
                         const cellVal = rowAssignments[col.id] || '';
                         const hasVal = Boolean(cellVal && cellVal.trim());
                         const isDash = cellVal.trim() === '-';
@@ -600,15 +605,22 @@ export const WeekendScheduleView: React.FC<WeekendScheduleViewProps> = ({ onOpen
                         return (
                           <td
                             key={col.id}
-                            onClick={() =>
+                            data-schedule-cell={`weekend-${col.id}:${row.dateStr}`}
+                            aria-label={cellChange ? describeScheduleChange(cellChange) : undefined}
+                            onMouseEnter={event => changeTooltip.show(cellChange, event.currentTarget)}
+                            onMouseLeave={changeTooltip.hide}
+                            onFocus={event => changeTooltip.show(cellChange, event.currentTarget)}
+                            onBlur={changeTooltip.hide}
+                            onClick={() => {
+                              changeTooltip.hide();
                               handleCellClick(
                                 row.dateStr,
                                 row.formattedDate,
                                 row.dayOfWeekName,
                                 col,
                                 cellVal
-                              )
-                            }
+                              );
+                            }}
                             className="py-2.5 px-3 border-r border-white/[0.04] transition-all cursor-pointer relative group hover:bg-white/[0.04]"
                           >
                             <div className="flex items-center justify-between min-h-[28px]">
@@ -827,6 +839,7 @@ export const WeekendScheduleView: React.FC<WeekendScheduleViewProps> = ({ onOpen
           </div>
         </div>
       )}
+      {changeTooltip.tooltip}
     </div>
   );
 };

@@ -1,3 +1,5 @@
+import { useScheduleCellChangeTooltip } from '../ScheduleCellChangeTooltip';
+import { scheduleCellKey, describeScheduleChange } from '../../utils/scheduleCellChanges';
 import { getMonthlyScheduleProviders } from '../../utils/providerVisibility';
 import React, { useState, useRef, useEffect } from 'react';
 import { useSchedule } from '../../context/ScheduleContext';
@@ -65,6 +67,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
     goToToday,
     providers: allProviders,
     assignments,
+    cellChanges,
     swapRequests,
     shiftSaleOffers,
     addAssignment,
@@ -86,6 +89,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
     filters,
     setFilters,
   } = useSchedule();
+  const changeTooltip = useScheduleCellChangeTooltip();
 
   const providers = getMonthlyScheduleProviders(allProviders, currentYear, currentMonthIndex);
 
@@ -971,6 +975,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                     {/* Days */}
                     {days.map(d => {
                       const shift = getShiftForProviderAndDate(provider.id, d.dateStr);
+                      const cellChange = cellChanges[scheduleCellKey(provider.id, d.dateStr)];
                       const isDayToday = d.dayNumber === todayDayNumber;
                       const isCellSelected = selectedCell?.providerId === provider.id && selectedCell?.dayNumber === d.dayNumber;
                       const saleOffer = shiftSaleOffers.find(
@@ -1000,7 +1005,15 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                       return (
                         <td
                           key={d.dateStr}
+                          data-schedule-cell={`${provider.id}:${d.dateStr}`}
+                          data-has-change={Boolean(cellChange)}
+                          aria-label={cellChange ? describeScheduleChange(cellChange) : undefined}
+                          onMouseEnter={event => changeTooltip.show(cellChange, event.currentTarget)}
+                          onMouseLeave={changeTooltip.hide}
+                          onFocus={event => changeTooltip.show(cellChange, event.currentTarget)}
+                          onBlur={changeTooltip.hide}
                           onClick={() => {
+                            changeTooltip.hide();
                             setSelectedCell({ providerId: provider.id, dayNumber: d.dayNumber });
                             if (saleOffer && onOpenMarketplace) {
                               onOpenMarketplace();
@@ -1021,6 +1034,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                           }
                         >
                           <div className="flex items-center justify-center relative">
+                            {cellChange && <span aria-hidden="true" className="absolute top-0 left-0 w-1 h-1 rounded-full bg-amber-300" />}
                             {code === '-' ? (
                               <span className={`text-zinc-600 font-medium flex items-center justify-center hover:text-zinc-400 ${rowDensity === 'compact' ? 'w-5 h-5 text-[10px]' : 'w-7 h-7 text-xs'}`}>
                                 -
@@ -1258,6 +1272,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
           setTimeout(() => setToastNotification(null), 4000);
         }}
       />
+      {changeTooltip.tooltip}
     </div>
   );
 };
