@@ -1,3 +1,4 @@
+import { serializeJson, storedJsonMatches } from '../../../utils/jsonEquality';
 import { Prestador } from '../../prestadores_regional/types';
 import {
   AiUsageEntry,
@@ -1259,7 +1260,7 @@ export function getStoredEncaixes(prestadores: Prestador[]): EncaixeRecord[] {
     const raw = localStorage.getItem(CENTRAL_ENCAIXES_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         return parsed as EncaixeRecord[];
       }
     }
@@ -1275,8 +1276,8 @@ export function getStoredEncaixes(prestadores: Prestador[]): EncaixeRecord[] {
 
 export function saveStoredEncaixes(encaixes: EncaixeRecord[]): void {
   try {
-    const serialized = JSON.stringify(encaixes);
-    if (localStorage.getItem(CENTRAL_ENCAIXES_KEY) === serialized) return;
+    const serialized = serializeJson(encaixes);
+    if (storedJsonMatches(localStorage.getItem(CENTRAL_ENCAIXES_KEY), encaixes)) return;
     localStorage.setItem(CENTRAL_ENCAIXES_KEY, serialized);
     window.dispatchEvent(new Event('central-metrics-updated'));
     void pushCloudFields({ centralEncaixes: encaixes });
@@ -1288,7 +1289,7 @@ export function getStoredDailyAgendas(prestadores: Prestador[]): DailyAgendaEntr
     const raw = localStorage.getItem(CENTRAL_AGENDAS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         return parsed as DailyAgendaEntry[];
       }
     }
@@ -1304,8 +1305,8 @@ export function getStoredDailyAgendas(prestadores: Prestador[]): DailyAgendaEntr
 
 export function saveStoredDailyAgendas(agendas: DailyAgendaEntry[]): void {
   try {
-    const serialized = JSON.stringify(agendas);
-    if (localStorage.getItem(CENTRAL_AGENDAS_KEY) === serialized) return;
+    const serialized = serializeJson(agendas);
+    if (storedJsonMatches(localStorage.getItem(CENTRAL_AGENDAS_KEY), agendas)) return;
     localStorage.setItem(CENTRAL_AGENDAS_KEY, serialized);
     window.dispatchEvent(new Event('central-metrics-updated'));
     void pushCloudFields({ centralDailyAgendas: agendas });
@@ -1317,7 +1318,7 @@ export function getStoredOcorrencias(prestadores: Prestador[]): OcorrenciaRecord
     const raw = localStorage.getItem(CENTRAL_OCORRENCIAS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         return parsed as OcorrenciaRecord[];
       }
     }
@@ -1331,8 +1332,8 @@ export function getStoredOcorrencias(prestadores: Prestador[]): OcorrenciaRecord
 
 export function saveStoredOcorrencias(ocorrencias: OcorrenciaRecord[]): void {
   try {
-    const serialized = JSON.stringify(ocorrencias);
-    if (localStorage.getItem(CENTRAL_OCORRENCIAS_KEY) === serialized) return;
+    const serialized = serializeJson(ocorrencias);
+    if (storedJsonMatches(localStorage.getItem(CENTRAL_OCORRENCIAS_KEY), ocorrencias)) return;
     localStorage.setItem(CENTRAL_OCORRENCIAS_KEY, serialized);
     window.dispatchEvent(new Event('central-metrics-updated'));
     void pushCloudFields({ centralOcorrencias: ocorrencias });
@@ -1354,8 +1355,8 @@ export function getStoredCentralConfig(): CentralOperationalConfig {
 
 export function saveStoredCentralConfig(config: CentralOperationalConfig): void {
   try {
-    const serialized = JSON.stringify(config);
-    if (localStorage.getItem(CENTRAL_CONFIG_KEY) === serialized) return;
+    const serialized = serializeJson(config);
+    if (storedJsonMatches(localStorage.getItem(CENTRAL_CONFIG_KEY), config)) return;
     localStorage.setItem(CENTRAL_CONFIG_KEY, serialized);
     void pushCloudFields({ centralConfig: config });
   } catch {}

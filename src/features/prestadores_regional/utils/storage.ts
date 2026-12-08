@@ -1,3 +1,4 @@
+import { serializeJson, storedJsonMatches } from '../../../utils/jsonEquality';
 import { Prestador, TemplateItem, PontoFixoItem, AgendaRegiaoItem, RegraOperacionalItem } from '../types';
 import { INITIAL_PRESTADORES } from '../data/defaultPrestadores';
 import { INITIAL_TEMPLATES } from '../data/defaultTemplates';
@@ -48,8 +49,8 @@ export function getStoredPrestadores(): Prestador[] {
 
 export function savePrestadores(prestadores: Prestador[]): void {
   try {
-    const serialized = JSON.stringify(prestadores);
-    if (localStorage.getItem(STORAGE_KEY) === serialized) return;
+    const serialized = serializeJson(prestadores);
+    if (storedJsonMatches(localStorage.getItem(STORAGE_KEY), prestadores)) return;
     localStorage.setItem(STORAGE_KEY, serialized);
     window.dispatchEvent(new Event('prestadores-cloud-updated'));
     void pushCloudFields({ regionalPrestadores: prestadores });
@@ -59,15 +60,8 @@ export function savePrestadores(prestadores: Prestador[]): void {
 }
 
 export function resetPrestadoresToDefault(): Prestador[] {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_PRESTADORES));
-    window.dispatchEvent(new Event('prestadores-cloud-updated'));
-    void pushCloudFields({ regionalPrestadores: INITIAL_PRESTADORES });
-    return INITIAL_PRESTADORES;
-  } catch (err) {
-    console.error('Erro ao restaurar dados padrão:', err);
-    return INITIAL_PRESTADORES;
-  }
+  savePrestadores(INITIAL_PRESTADORES);
+  return INITIAL_PRESTADORES;
 }
 
 export function getStoredTemplates(): TemplateItem[] {
@@ -91,8 +85,8 @@ export function getStoredTemplates(): TemplateItem[] {
 
 export function saveTemplates(templates: TemplateItem[]): void {
   try {
-    const serialized = JSON.stringify(templates);
-    if (localStorage.getItem(TEMPLATES_KEY) === serialized) return;
+    const serialized = serializeJson(templates);
+    if (storedJsonMatches(localStorage.getItem(TEMPLATES_KEY), templates)) return;
     localStorage.setItem(TEMPLATES_KEY, serialized);
     window.dispatchEvent(new Event('prestadores-cloud-updated'));
     void pushCloudFields({ regionalTemplates: templates });
@@ -102,15 +96,8 @@ export function saveTemplates(templates: TemplateItem[]): void {
 }
 
 export function resetTemplatesToDefault(): TemplateItem[] {
-  try {
-    localStorage.setItem(TEMPLATES_KEY, JSON.stringify(INITIAL_TEMPLATES));
-    window.dispatchEvent(new Event('prestadores-cloud-updated'));
-    void pushCloudFields({ regionalTemplates: INITIAL_TEMPLATES });
-    return INITIAL_TEMPLATES;
-  } catch (err) {
-    console.error('Erro ao restaurar templates padrão:', err);
-    return INITIAL_TEMPLATES;
-  }
+  saveTemplates(INITIAL_TEMPLATES);
+  return INITIAL_TEMPLATES;
 }
 
 // ==========================================
@@ -137,8 +124,8 @@ export function getStoredPontosFixos(): PontoFixoItem[] {
 
 export function savePontosFixos(items: PontoFixoItem[]): void {
   try {
-    const serialized = JSON.stringify(items);
-    if (localStorage.getItem(PONTOS_FIXOS_KEY) === serialized) return;
+    const serialized = serializeJson(items);
+    if (storedJsonMatches(localStorage.getItem(PONTOS_FIXOS_KEY), items)) return;
     localStorage.setItem(PONTOS_FIXOS_KEY, serialized);
     window.dispatchEvent(new Event('prestadores-cloud-updated'));
     void pushCloudFields({ regionalPontosFixos: items });
@@ -148,15 +135,8 @@ export function savePontosFixos(items: PontoFixoItem[]): void {
 }
 
 export function resetPontosFixosToDefault(): PontoFixoItem[] {
-  try {
-    localStorage.setItem(PONTOS_FIXOS_KEY, JSON.stringify(PONTOS_FIXOS));
-    window.dispatchEvent(new Event('prestadores-cloud-updated'));
-    void pushCloudFields({ regionalPontosFixos: PONTOS_FIXOS });
-    return PONTOS_FIXOS;
-  } catch (err) {
-    console.error('Erro ao restaurar pontos fixos:', err);
-    return PONTOS_FIXOS;
-  }
+  savePontosFixos(PONTOS_FIXOS);
+  return PONTOS_FIXOS;
 }
 
 // ==========================================
@@ -183,8 +163,8 @@ export function getStoredAgendas(): AgendaRegiaoItem[] {
 
 export function saveAgendas(items: AgendaRegiaoItem[]): void {
   try {
-    const serialized = JSON.stringify(items);
-    if (localStorage.getItem(AGENDAS_KEY) === serialized) return;
+    const serialized = serializeJson(items);
+    if (storedJsonMatches(localStorage.getItem(AGENDAS_KEY), items)) return;
     localStorage.setItem(AGENDAS_KEY, serialized);
     window.dispatchEvent(new Event('prestadores-cloud-updated'));
     void pushCloudFields({ regionalAgendas: items });
@@ -194,15 +174,8 @@ export function saveAgendas(items: AgendaRegiaoItem[]): void {
 }
 
 export function resetAgendasToDefault(): AgendaRegiaoItem[] {
-  try {
-    localStorage.setItem(AGENDAS_KEY, JSON.stringify(AGENDAS_REGIONAIS));
-    window.dispatchEvent(new Event('prestadores-cloud-updated'));
-    void pushCloudFields({ regionalAgendas: AGENDAS_REGIONAIS });
-    return AGENDAS_REGIONAIS;
-  } catch (err) {
-    console.error('Erro ao restaurar agendas regionais:', err);
-    return AGENDAS_REGIONAIS;
-  }
+  saveAgendas(AGENDAS_REGIONAIS);
+  return AGENDAS_REGIONAIS;
 }
 
 // ==========================================
@@ -229,8 +202,8 @@ export function getStoredRegras(): RegraOperacionalItem[] {
 
 export function saveRegras(items: RegraOperacionalItem[]): void {
   try {
-    const serialized = JSON.stringify(items);
-    if (localStorage.getItem(REGRAS_KEY) === serialized) return;
+    const serialized = serializeJson(items);
+    if (storedJsonMatches(localStorage.getItem(REGRAS_KEY), items)) return;
     localStorage.setItem(REGRAS_KEY, serialized);
     window.dispatchEvent(new Event('prestadores-cloud-updated'));
     void pushCloudFields({ regionalRegras: items });
@@ -240,15 +213,8 @@ export function saveRegras(items: RegraOperacionalItem[]): void {
 }
 
 export function resetRegrasToDefault(): RegraOperacionalItem[] {
-  try {
-    localStorage.setItem(REGRAS_KEY, JSON.stringify(REGRAS_OPERACIONAIS));
-    window.dispatchEvent(new Event('prestadores-cloud-updated'));
-    void pushCloudFields({ regionalRegras: REGRAS_OPERACIONAIS });
-    return REGRAS_OPERACIONAIS;
-  } catch (err) {
-    console.error('Erro ao restaurar regras operacionais:', err);
-    return REGRAS_OPERACIONAIS;
-  }
+  saveRegras(REGRAS_OPERACIONAIS);
+  return REGRAS_OPERACIONAIS;
 }
 
 export function resetAllRegrasAgendasToDefault(): {
@@ -274,8 +240,8 @@ export function getFavoriteIds(): string[] {
 
 export function saveFavoriteIds(ids: string[]): void {
   try {
-    const serialized = JSON.stringify(ids);
-    if (localStorage.getItem(FAVORITES_KEY) === serialized) return;
+    const serialized = serializeJson(ids);
+    if (storedJsonMatches(localStorage.getItem(FAVORITES_KEY), ids)) return;
     localStorage.setItem(FAVORITES_KEY, serialized);
     void pushCloudFields({ regionalFavorites: ids });
   } catch {

@@ -1,3 +1,4 @@
+import { serializeJson, storedJsonMatches } from '../utils/jsonEquality';
 import { doc, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
 import type {
@@ -55,6 +56,7 @@ export function sanitizeForFirestore<T>(value: T): T {
  * Gracefully falls back to localStorage when offline or unauthenticated.
  */
 export async function pushCloudFields(fields: CloudOperationalFields): Promise<boolean> {
+  if (Object.keys(fields).length === 0) return true;
   try {
     const scheduleDocRef = doc(db, 'schedule_store', 'main');
     const activeLeader =
@@ -91,9 +93,9 @@ export async function pushCloudFields(fields: CloudOperationalFields): Promise<b
 function updateLocalIfChanged(storageKey: string, incomingValue: unknown): boolean {
   if (incomingValue === undefined || incomingValue === null) return false;
   try {
-    const serialized = JSON.stringify(incomingValue);
+    const serialized = serializeJson(incomingValue);
     const existing = localStorage.getItem(storageKey);
-    if (existing === serialized) return false;
+    if (storedJsonMatches(existing, incomingValue)) return false;
     localStorage.setItem(storageKey, serialized);
     return true;
   } catch {

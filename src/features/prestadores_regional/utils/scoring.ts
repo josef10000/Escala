@@ -1,3 +1,4 @@
+import { jsonValuesEqual } from '../../../utils/jsonEquality';
 import {
   AgendaRegiaoItem,
   Prestador,
@@ -173,6 +174,9 @@ export function saveTechnicianEvaluation(
   evaluation: TechnicianQualitativeEvaluation
 ): Record<string, TechnicianQualitativeEvaluation> {
   const current = getStoredEvaluations();
+  const { updatedAt: previousUpdatedAt, ...previous } = current[evaluation.prestadorId] || {};
+  const { updatedAt: requestedUpdatedAt, ...requested } = { ...evaluation, isCustom: true };
+  if (jsonValuesEqual(previous, requested)) return current;
   const next: Record<string, TechnicianQualitativeEvaluation> = {
     ...current,
     [evaluation.prestadorId]: {

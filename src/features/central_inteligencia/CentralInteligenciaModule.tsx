@@ -91,6 +91,7 @@ export const CentralInteligenciaModule: React.FC = () => {
   const [geoHierarchy] = useState<GeoHierarchyItem[]>(INITIAL_GEO_HIERARCHY);
   const [clientes] = useState<ClienteChamadoRecord[]>(INITIAL_CLIENTES_CHAMADOS);
   const [config, setConfig] = useState<CentralOperationalConfig>(() => getStoredCentralConfig());
+  const hydratedValuesRef = useRef({ encaixes, dailyAgendas, ocorrencias, config });
 
   // Filtros controlados para navegação cruzada entre telas
   const [encaixesSearch, setEncaixesSearch] = useState('');
@@ -128,10 +129,17 @@ export const CentralInteligenciaModule: React.FC = () => {
     };
     const syncCentralFromCloud = () => {
       const currentPrestadores = getStoredPrestadores();
-      setEncaixes(getStoredEncaixes(currentPrestadores));
-      setDailyAgendas(getStoredDailyAgendas(currentPrestadores));
-      setOcorrencias(getStoredOcorrencias(currentPrestadores));
-      setConfig(getStoredCentralConfig());
+      const hydrated = {
+        encaixes: getStoredEncaixes(currentPrestadores),
+        dailyAgendas: getStoredDailyAgendas(currentPrestadores),
+        ocorrencias: getStoredOcorrencias(currentPrestadores),
+        config: getStoredCentralConfig(),
+      };
+      hydratedValuesRef.current = hydrated;
+      setEncaixes(hydrated.encaixes);
+      setDailyAgendas(hydrated.dailyAgendas);
+      setOcorrencias(hydrated.ocorrencias);
+      setConfig(hydrated.config);
     };
     const handlePopState = () => {
       const urlTab = readCentralTabFromUrl();
@@ -153,19 +161,19 @@ export const CentralInteligenciaModule: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    saveStoredEncaixes(encaixes);
+    if (encaixes !== hydratedValuesRef.current.encaixes) saveStoredEncaixes(encaixes);
   }, [encaixes]);
 
   useEffect(() => {
-    saveStoredDailyAgendas(dailyAgendas);
+    if (dailyAgendas !== hydratedValuesRef.current.dailyAgendas) saveStoredDailyAgendas(dailyAgendas);
   }, [dailyAgendas]);
 
   useEffect(() => {
-    saveStoredOcorrencias(ocorrencias);
+    if (ocorrencias !== hydratedValuesRef.current.ocorrencias) saveStoredOcorrencias(ocorrencias);
   }, [ocorrencias]);
 
   useEffect(() => {
-    saveStoredCentralConfig(config);
+    if (config !== hydratedValuesRef.current.config) saveStoredCentralConfig(config);
   }, [config]);
 
   // Volta o scroll central ao topo ao trocar de aba

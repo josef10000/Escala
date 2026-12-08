@@ -1,3 +1,4 @@
+import { jsonValuesEqual, serializeJson } from '../utils/jsonEquality';
 import {
   PENDING_SCHEDULE_KEY,
   readPendingScheduleWrite,
@@ -468,6 +469,7 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   });
   const cellChangesRef = useRef(cellChanges);
+  const providerCleanupAttemptRef = useRef<string | null>(null);
 
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string>(() => {
@@ -899,7 +901,13 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               setAuthenticatedProviderId((curr) => (curr && removedIds.has(curr) ? null : curr));
               setActiveProviderIdState((curr) => (curr && removedIds.has(curr) ? null : curr));
               // Permanently write cleaned providers back to Firestore so 'Macos' / 'prov-gestor-*' never return
-              void syncToFirebase({ providers: cleaned });
+              const signature = serializeJson(data.providers);
+              if (providerCleanupAttemptRef.current !== signature) {
+                providerCleanupAttemptRef.current = signature;
+                void syncToFirebase({ providers: cleaned }, true);
+              }
+            } else {
+              providerCleanupAttemptRef.current = null;
             }
           }
           if (data.assignments && Array.isArray(data.assignments)) {
@@ -1004,7 +1012,10 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             updatedAt: nowStr,
             lastUpdatedBy: 'Sistema'
           };
-          setDoc(scheduleDocRef, initialData).catch(err => {
+          runTransaction(db, async transaction => {
+            const existing = await transaction.get(scheduleDocRef);
+            if (!existing.exists()) transaction.set(scheduleDocRef, initialData);
+          }, { maxAttempts: 1 }).catch(err => {
             console.error('Error seeding Firebase:', err);
           });
           setLastUpdatedAt(nowStr);
@@ -1074,8 +1085,29 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
       authorName: string;
       createdAt: string;
     }>;
-  }): Promise<boolean> => {
+  }, forceWrite = false): Promise<boolean> => {
     try {
+      if (!forceWrite) {
+        const comparableAssignment = ({ updatedAt, ...assignment }: ShiftAssignment) => ({
+          ...assignment,
+          workModality: assignment.workModality || 'presencial',
+          notes: assignment.notes?.trim() || '',
+          acknowledgedByProvider: Boolean(assignment.acknowledgedByProvider),
+        });
+        const current: Record<string, unknown> = {
+          providers, assignments: assignments.map(comparableAssignment),
+          swapRequests, scheduleRequests, attendanceIncidents, shiftSaleOffers,
+          leaderPin, leaderAccounts, publishedMonths, weekendColumns, weekendAssignments,
+          teamFeedbacks, announcements,
+        };
+        updates = Object.fromEntries(Object.entries(updates).filter(([field, value]) => {
+          const requested = field === 'assignments'
+            ? (value as ShiftAssignment[]).map(comparableAssignment)
+            : value;
+          return !jsonValuesEqual(current[field], requested);
+        })) as typeof updates;
+        if (Object.keys(updates).length === 0) return true;
+      }
       const scheduleDocRef = doc(db, 'schedule_store', 'main');
       const nowStr = new Date().toISOString();
       const activeLeader = isLeaderAuthenticated

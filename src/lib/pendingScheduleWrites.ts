@@ -1,3 +1,4 @@
+import { jsonValuesEqual } from '../utils/jsonEquality';
 import type { ShiftAssignment } from '../types';
 import type { ScheduleCellChanges } from '../utils/scheduleCellChanges';
 
@@ -44,7 +45,7 @@ export function mergePendingScheduleWrite(
     const before = new Map((previous.assignments || []).map(assignment => [assignment.id, assignment]));
     const after = new Map(updates.assignments.map(assignment => [assignment.id, assignment]));
     for (const id of new Set([...before.keys(), ...after.keys()])) {
-      if (JSON.stringify(before.get(id)) !== JSON.stringify(after.get(id))) {
+      if (!jsonValuesEqual(before.get(id), after.get(id))) {
         next.assignments[id] = after.get(id) || null;
       }
     }
@@ -114,7 +115,7 @@ export function acknowledgePendingScheduleWrite(
   };
   const removeMatching = (target: Record<string, unknown>, written: Record<string, unknown>) => {
     for (const [key, value] of Object.entries(written)) {
-      if (JSON.stringify(target[key]) === JSON.stringify(value)) delete target[key];
+      if (jsonValuesEqual(target[key], value)) delete target[key];
     }
   };
   removeMatching(remaining.assignments, saved.assignments);
