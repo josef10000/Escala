@@ -59,12 +59,17 @@
 
 /* Realistic 3D Card Flip Physics & Specular Glare */
 .card-3d-stage {
+  min-width: 0;
+  width: 100%;
   perspective: 1400px;
   -webkit-perspective: 1400px;
 }
 
 .card-3d-rotator {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  width: 100%;
   transform-style: preserve-3d;
   -webkit-transform-style: preserve-3d;
   transition: transform 0.78s cubic-bezier(0.22, 1.14, 0.36, 1);
@@ -77,6 +82,9 @@
 
 .card-3d-face {
   grid-area: 1 / 1;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   transform-style: preserve-3d;

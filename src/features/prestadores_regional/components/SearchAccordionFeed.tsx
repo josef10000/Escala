@@ -288,7 +288,7 @@ export const SearchAccordionFeed: React.FC<SearchAccordionFeedProps> = ({
           {/* Accordion Content */}
           {openSections.prestadores && (
             <div className="p-4 sm:p-5">
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] items-start gap-4">
                 {results.prestadoresMatches.map((p) => (
                   <PrestadorCard
                     key={p.id}

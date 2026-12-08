@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AgendaRegiaoItem, Prestador, TechnicianQualitativeEvaluation } from '../types';
 import { MapPin } from 'lucide-react';
 import { Pagination } from './Pagination';
@@ -47,6 +47,10 @@ export const PrestadorCardsView: React.FC<PrestadorCardsViewProps> = ({
   const [modalPrestador, setModalPrestador] = useState<Prestador | null>(null);
   const itemsPerPage = density === 'compact' ? 24 : 12;
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [prestadores, density]);
+
   const totalPages = Math.ceil(prestadores.length / itemsPerPage);
   const effectivePage = Math.min(currentPage, Math.max(1, totalPages));
 
@@ -75,8 +79,8 @@ export const PrestadorCardsView: React.FC<PrestadorCardsViewProps> = ({
       <div
         className={
           density === 'compact'
-            ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5'
-            : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'
+            ? 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-2.5 items-start'
+            : 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-4 items-start'
         }
       >
         {paginatedList.map((p) => (

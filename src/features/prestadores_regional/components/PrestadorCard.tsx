@@ -362,11 +362,11 @@ ${p.observacao ? `OBS: ${p.observacao}` : ''}`.trim();
           </div>
 
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
               <span className="font-mono text-[11px] font-semibold text-white/70 bg-white/[0.06] px-1.5 py-0.5 rounded-full border border-white/10">
                 #<HighlightText text={p.codigo} query={searchQuery} />
               </span>
-              <span className="text-xs font-semibold text-white truncate drop-shadow-sm">
+              <span className="text-xs font-semibold text-white truncate drop-shadow-sm max-w-full">
                 <HighlightText text={p.nome} query={searchQuery} />
               </span>
               <span className={`text-[10px] font-medium font-mono uppercase px-2 py-0.5 rounded-full border backdrop-blur-md ${regStyle.badge}`}>
@@ -510,7 +510,7 @@ ${p.observacao ? `OBS: ${p.observacao}` : ''}`.trim();
 
           <div className="relative z-10 flex-1 flex flex-col">
             {/* Top Header: Code & Region Pill + Metallic Grade Crest + Action Toolbar */}
-            <div className="flex items-center justify-between gap-2 mb-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
               <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                 <span className="font-mono text-[11px] font-semibold text-white/80 bg-white/[0.07] px-2.5 py-0.5 rounded-full border border-white/10 shrink-0 backdrop-blur-md">
                   #<HighlightText text={p.codigo} query={searchQuery} />
