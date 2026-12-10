@@ -458,9 +458,10 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
         {viewSwitcher}
       </header>
 
-      {/* Two rows keep primary controls visible without nested panels. */}
-      <section aria-label="Filtros da escala" className="rounded-xl bg-[#12141A]/70 px-3 py-2 sm:px-4">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pb-2">
+      {/* One control row scrolls horizontally on smaller screens. The menu stays accessible. */}
+      <section aria-label="Filtros da escala" className="flex items-center gap-2 rounded-xl bg-[#12141A]/70 px-3 py-2 sm:px-4">
+        <div className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:thin]">
+          <div className="flex min-w-max items-center gap-2 whitespace-nowrap">
           <div className="flex items-center gap-1">
             <button type="button" onClick={goToPreviousMonth} title="Mês Anterior" aria-label="Mês anterior" className="rounded-lg p-2 text-zinc-400 hover:bg-white/5 hover:text-white">
               <ChevronLeft className="h-4 w-4" />
@@ -471,17 +472,13 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
             </button>
             <button type="button" onClick={goToToday} className="ml-1 rounded-lg px-2.5 py-2 text-xs text-zinc-300 hover:bg-white/5 hover:text-white">Hoje</button>
           </div>
-          <div role="group" aria-label="Regime da escala" className="flex flex-wrap items-center gap-1 text-xs font-semibold">
+          <div role="group" aria-label="Regime da escala" className="flex shrink-0 items-center gap-1 text-xs font-semibold">
             {([{ id: '12x36', label: '12×36' }, { id: '5x2', label: '5×2' }, { id: 'weekend', label: 'Fim de Semana' }] as const).map(regime => (
               <button key={regime.id} type="button" aria-pressed={activeRegime === regime.id} onClick={() => setActiveRegime(regime.id)} className={`rounded-lg px-3 py-2 transition-colors ${activeRegime === regime.id ? 'bg-[#00d2d3]/15 text-[#00d2d3]' : 'text-zinc-400 hover:bg-white/5 hover:text-white'}`}>
                 {regime.label}
               </button>
             ))}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/[0.06] pt-2">
-          {activeRegime === '12x36' && (
+          </div>          {activeRegime === '12x36' && (
             <div role="group" aria-label="Turma da escala" className="flex items-center gap-1 text-xs">
               {([{ id: 'all', label: 'Todas' }, { id: 'turma_a', label: 'Turma A' }, { id: 'turma_b', label: 'Turma B' }] as const).map(team => (
                 <button key={team.id} type="button" aria-pressed={(filters.teamGroup || 'all') === team.id} onClick={() => setFilters(f => ({ ...f, teamGroup: team.id }))} className={`rounded-lg px-2.5 py-2 transition-colors ${(filters.teamGroup || 'all') === team.id ? 'bg-white/[0.08] font-semibold text-white' : 'text-zinc-400 hover:bg-white/5 hover:text-white'}`}>
@@ -490,14 +487,17 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
               ))}
             </div>
           )}
-          {activeRegime !== 'weekend' ? (
-            <>
-              <div className="relative min-w-0 basis-40 flex-1 sm:ml-auto sm:max-w-xs">
+            {activeRegime !== 'weekend' ? (
+              <div className="relative ml-auto w-52 shrink-0">
                 <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
                 <input type="search" aria-label="Buscar colaborador ou função" value={filters.searchQuery} onChange={e => setFilters(f => ({ ...f, searchQuery: e.target.value }))} placeholder="Buscar colaborador ou função..." className="w-full rounded-lg bg-white/[0.04] py-2 pl-7 pr-7 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:ring-1 focus:ring-[#00d2d3]/60" />
                 {filters.searchQuery && <button type="button" aria-label="Limpar busca" onClick={() => setFilters(f => ({ ...f, searchQuery: '' }))} className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white"><X className="h-3.5 w-3.5" /></button>}
               </div>
-              <details className="relative ml-auto sm:ml-0 shrink-0 text-xs" onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false; }}>
+            ) : <span className="py-2 text-xs text-zinc-500">Visualizando sábados e domingos</span>}
+          </div>
+        </div>
+        {activeRegime !== 'weekend' && (
+              <details className="relative shrink-0 text-xs" onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false; }}>
                 <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-2.5 py-2 text-zinc-300 hover:bg-white/5 hover:text-white [&::-webkit-details-marker]:hidden">
                   <SlidersHorizontal className="h-3.5 w-3.5" /> Visualização <ChevronDown className="h-3 w-3" />
                 </summary>
@@ -513,9 +513,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                   <button type="button" onClick={() => onOpenPrintModal ? onOpenPrintModal() : window.print()} className="mt-2 flex w-full items-center gap-2 border-t border-white/10 px-2 py-2 text-zinc-300 hover:text-white"><Printer className="h-3.5 w-3.5" /> Imprimir / PDF</button>
                 </div>
               </details>
-            </>
-          ) : <span className="py-2 text-xs text-zinc-500">Visualizando sábados e domingos</span>}
-        </div>
+        )}
       </section>
 
       {activeRegime === 'weekend' ? (
