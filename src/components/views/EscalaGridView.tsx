@@ -12,7 +12,6 @@ import {
   Check,
   X,
   Printer,
-  CalendarDays,
   Maximize2,
   Minimize2,
   Home,
@@ -35,6 +34,8 @@ import {
   MessageSquare,
   Coins,
   Sparkles,
+  SlidersHorizontal,
+  ChevronDown,
 } from 'lucide-react';
 import { Provider, WorkModality, WorkRegime } from '../../types';
 import { AbsenceBatchModal } from '../modals/AbsenceBatchModal';
@@ -43,6 +44,7 @@ import { MonthTurnComparisonModal } from '../modals/MonthTurnComparisonModal';
 import { WeekendScheduleView } from './WeekendScheduleView';
 
 interface EscalaGridViewProps {
+  viewSwitcher?: React.ReactNode;
   onAddProvider?: () => void;
   onOpenCollaboratorAuth?: (provider: Provider) => void;
   onOpenPrintModal?: () => void;
@@ -52,6 +54,7 @@ interface EscalaGridViewProps {
 }
 
 export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
+  viewSwitcher,
   onAddProvider,
   onOpenCollaboratorAuth,
   onOpenPrintModal,
@@ -164,7 +167,6 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
   });
 
   const monthName = MONTH_NAMES_PT[currentMonthIndex];
-  const monthNameUpper = monthName.toUpperCase();
 
   // Active / Highlighted user (only if explicitly authenticated/active)
   const activeUserProvId = authenticatedProviderId || activeProviderId;
@@ -437,287 +439,104 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
   return (
     <div className="space-y-4 max-w-7xl mx-auto animate-in fade-in duration-200">
       
-      {/* 1. TOP HEADER & STATUS */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-[#00d2d3] shrink-0">
-            <CalendarDays className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="text-[11px] font-semibold text-zinc-400 tracking-wider uppercase flex items-center gap-1.5">
-              <span>ESCALA OPERACIONAL</span>
-              <span className="text-zinc-600">•</span>
-              <span className="text-zinc-300">{monthName} de {currentYear}</span>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-              Quadro Geral de Escalas
-            </h1>
-          </div>
-        </div>
-
-        {/* Live Status Pill */}
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#12141A] border border-white/[0.08] text-xs text-zinc-300 self-start sm:self-auto">
-          <span className="w-2 h-2 rounded-full bg-[#00d2d3]" />
-          <span>
+      {/* Title, current status and view selection share one header. */}
+      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Quadro Geral de Escalas</h1>
+          <p className="mt-1 text-xs text-zinc-400">
             {isCurrentViewingMonth ? (
               <>
-                Hoje ({DAYS_SHORT_PT[today.getDay()] || 'Hoje'}, {today.getDate()}/{monthName.slice(0, 3)}):{' '}
-                <strong className="text-[#00d2d3] font-semibold">{todayWorkersCount} em Turno</strong>
-                <span className="text-zinc-500 mx-1.5">•</span>
-                <span className="text-zinc-400">{todayOffCount} de Folga</span>
+                Hoje, {today.getDate()}/{String(currentMonthIndex + 1).padStart(2, '0')}
+                <span className="mx-2 text-zinc-600">·</span>
+                <span className="text-[#00d2d3]">{todayWorkersCount} em turno</span>
+                <span className="mx-2 text-zinc-600">·</span>
+                {todayOffCount} de folga
               </>
-            ) : (
-              <>
-                Referência: <strong className="text-zinc-200">{monthName} {currentYear}</strong>
-                <span className="text-zinc-500 mx-1.5">•</span>
-                <span className="text-zinc-400">{todayWorkersCount} escalados no 1º dia</span>
-              </>
-            )}
-          </span>
+            ) : 'Consulte e organize a escala da equipe'}
+          </p>
         </div>
-      </div>
+        {viewSwitcher}
+      </header>
 
-      {/* 2. CONTROL WORKSPACE TOOLBAR (3D Spatial Glass) */}
-      <div className="bg-gradient-to-b from-[#181b26]/95 via-[#12141d]/95 to-[#0c0e15]/95 backdrop-blur-xl border border-[#232738] border-t-white/15 border-b-black/90 rounded-2xl p-2.5 sm:px-3.5 sm:py-3 flex flex-wrap items-center justify-between gap-2.5 shadow-[0_12px_30px_-8px_rgba(0,0,0,0.8)] relative overflow-hidden">
-        {/* Specular Highlight Line */}
-        <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-cyan-400/40 to-transparent pointer-events-none" />
-        {/* Left Side: Month navigation, Hoje, 12x36 / 5x2 segmented switch, Vigente badge */}
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Month selector pill */}
-          <div className="flex items-center bg-[#1A1D24] border border-white/[0.08] rounded-xl p-0.5">
-            <button
-              onClick={goToPreviousMonth}
-              className="p-1.5 text-zinc-400 hover:text-white hover:bg-white/[0.05] rounded-lg transition-colors cursor-pointer"
-              title="Mês Anterior"
-            >
-              <ChevronLeft className="w-4 h-4" />
+      {/* Two rows keep primary controls visible without nested panels. */}
+      <section aria-label="Filtros da escala" className="rounded-xl bg-[#12141A]/70 px-3 py-2 sm:px-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pb-2">
+          <div className="flex items-center gap-1">
+            <button type="button" onClick={goToPreviousMonth} title="Mês Anterior" aria-label="Mês anterior" className="rounded-lg p-2 text-zinc-400 hover:bg-white/5 hover:text-white">
+              <ChevronLeft className="h-4 w-4" />
             </button>
-            <div className="px-3 py-1 flex items-center gap-2 text-xs font-bold text-white tracking-wide">
-              <CalendarDays className="w-3.5 h-3.5 text-[#00d2d3]" />
-              <span>{monthName} {currentYear}</span>
-            </div>
-            <button
-              onClick={goToNextMonth}
-              className="p-1.5 text-zinc-400 hover:text-white hover:bg-white/[0.05] rounded-lg transition-colors cursor-pointer"
-              title="Próximo Mês"
-            >
-              <ChevronRight className="w-4 h-4" />
+            <span className="min-w-[130px] text-center text-sm font-semibold text-white">{monthName} {currentYear}</span>
+            <button type="button" onClick={goToNextMonth} title="Próximo Mês" aria-label="Próximo mês" className="rounded-lg p-2 text-zinc-400 hover:bg-white/5 hover:text-white">
+              <ChevronRight className="h-4 w-4" />
             </button>
+            <button type="button" onClick={goToToday} className="ml-1 rounded-lg px-2.5 py-2 text-xs text-zinc-300 hover:bg-white/5 hover:text-white">Hoje</button>
           </div>
-
-          <button
-            onClick={goToToday}
-            className="px-3 py-1.5 text-xs font-bold text-zinc-300 bg-[#1A1D24] hover:bg-[#252830] border border-white/[0.08] rounded-xl transition-all cursor-pointer"
-          >
-            Hoje
-          </button>
-
-          {/* Regime Switch 12x36 / 5x2 / Fim de Semana */}
-          <div className="flex items-center bg-[#1A1D24] border border-white/[0.08] rounded-xl p-0.5 text-xs font-bold">
-            <button
-              onClick={() => setActiveRegime('12x36')}
-              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                activeRegime === '12x36'
-                  ? 'bg-[#00d2d3] text-[#003731] font-black shadow-sm'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              12×36
-            </button>
-            <button
-              onClick={() => setActiveRegime('5x2')}
-              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                activeRegime === '5x2'
-                  ? 'bg-[#00d2d3] text-[#003731] font-black shadow-sm'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              5×2
-            </button>
-            <button
-              onClick={() => setActiveRegime('weekend')}
-              className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                activeRegime === 'weekend'
-                  ? 'bg-[#00d2d3] text-[#003731] font-black shadow-sm'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
-            >
-              Fim de Semana
-            </button>
+          <div role="group" aria-label="Regime da escala" className="flex flex-wrap items-center gap-1 text-xs font-semibold">
+            {([{ id: '12x36', label: '12×36' }, { id: '5x2', label: '5×2' }, { id: 'weekend', label: 'Fim de Semana' }] as const).map(regime => (
+              <button key={regime.id} type="button" aria-pressed={activeRegime === regime.id} onClick={() => setActiveRegime(regime.id)} className={`rounded-lg px-3 py-2 transition-colors ${activeRegime === regime.id ? 'bg-[#00d2d3]/15 text-[#00d2d3]' : 'text-zinc-400 hover:bg-white/5 hover:text-white'}`}>
+                {regime.label}
+              </button>
+            ))}
           </div>
+        </div>
 
-          {/* Quick Team A / Team B filter pills for 12x36 */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/[0.06] pt-2">
           {activeRegime === '12x36' && (
-            <div className="flex items-center bg-[#1A1D24] p-0.5 rounded-xl border border-white/[0.08] text-xs">
-              <button
-                type="button"
-                onClick={() => setFilters(f => ({ ...f, teamGroup: 'all' }))}
-                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer font-semibold ${
-                  !filters.teamGroup || filters.teamGroup === 'all'
-                    ? 'bg-white/[0.12] text-white font-bold shadow-xs'
-                    : 'text-zinc-400 hover:text-white'
-                }`}
-              >
-                Todas
-              </button>
-              <button
-                type="button"
-                onClick={() => setFilters(f => ({ ...f, teamGroup: 'turma_a' }))}
-                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer font-semibold ${
-                  filters.teamGroup === 'turma_a'
-                    ? 'bg-[#00d2d3]/20 text-[#00d2d3] font-bold border border-[#00d2d3]/35 shadow-xs'
-                    : 'text-zinc-400 hover:text-white'
-                }`}
-                title="Apenas Turma A (Dias Ímpares)"
-              >
-                Turma A
-              </button>
-              <button
-                type="button"
-                onClick={() => setFilters(f => ({ ...f, teamGroup: 'turma_b' }))}
-                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer font-semibold ${
-                  filters.teamGroup === 'turma_b'
-                    ? 'bg-[#00d2d3]/20 text-[#00d2d3] font-bold border border-[#00d2d3]/35 shadow-xs'
-                    : 'text-zinc-400 hover:text-white'
-                }`}
-                title="Apenas Turma B (Dias Pares)"
-              >
-                Turma B
-              </button>
+            <div role="group" aria-label="Turma da escala" className="flex items-center gap-1 text-xs">
+              {([{ id: 'all', label: 'Todas' }, { id: 'turma_a', label: 'Turma A' }, { id: 'turma_b', label: 'Turma B' }] as const).map(team => (
+                <button key={team.id} type="button" aria-pressed={(filters.teamGroup || 'all') === team.id} onClick={() => setFilters(f => ({ ...f, teamGroup: team.id }))} className={`rounded-lg px-2.5 py-2 transition-colors ${(filters.teamGroup || 'all') === team.id ? 'bg-white/[0.08] font-semibold text-white' : 'text-zinc-400 hover:bg-white/5 hover:text-white'}`}>
+                  {team.label}
+                </button>
+              ))}
             </div>
           )}
-
-          {/* Status badge */}
-          <div className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/[0.03] border border-white/[0.06] text-[11px] font-medium text-zinc-400">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#00d2d3]" />
-            <span>{activeRegime === 'weekend' ? 'Escala de Fins de Semana' : 'Escala Vigente'}</span>
-          </div>
-        </div>
-
-        {/* Right Side: Search, Density, Print */}
-        <div className="flex items-center gap-2 flex-1 justify-end flex-wrap sm:flex-nowrap">
           {activeRegime !== 'weekend' ? (
             <>
-              {/* Search box */}
-              <div className="relative min-w-[200px] max-w-[280px] w-full">
-                <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={filters.searchQuery}
-                  onChange={e => setFilters(f => ({ ...f, searchQuery: e.target.value }))}
-                  placeholder="Buscar colaborador ou função..."
-                  className="w-full bg-[#1A1D24] border border-white/[0.08] rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#00d2d3]/60 transition-colors"
-                />
-                {filters.searchQuery && (
-                  <button
-                    onClick={() => setFilters(f => ({ ...f, searchQuery: '' }))}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white text-xs cursor-pointer"
-                  >
-                    ×
-                  </button>
-                )}
+              <div className="relative min-w-0 basis-40 flex-1 sm:ml-auto sm:max-w-xs">
+                <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+                <input type="search" aria-label="Buscar colaborador ou função" value={filters.searchQuery} onChange={e => setFilters(f => ({ ...f, searchQuery: e.target.value }))} placeholder="Buscar colaborador ou função..." className="w-full rounded-lg bg-white/[0.04] py-2 pl-7 pr-7 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:ring-1 focus:ring-[#00d2d3]/60" />
+                {filters.searchQuery && <button type="button" aria-label="Limpar busca" onClick={() => setFilters(f => ({ ...f, searchQuery: '' }))} className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white"><X className="h-3.5 w-3.5" /></button>}
               </div>
-
-              {/* Density toggle */}
-              <div className="flex items-center bg-[#1A1D24] border border-white/[0.08] rounded-xl p-0.5 text-xs">
-                <button
-                  onClick={() => setRowDensity('spacious')}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
-                    rowDensity === 'spacious' ? 'bg-[#292A2F] text-white font-bold' : 'text-zinc-400 hover:text-white'
-                  }`}
-                  title="Modo Amplo"
-                >
-                  <Maximize2 className="w-3 h-3 text-[#00d2d3]" />
-                  <span className="hidden sm:inline">Amplo</span>
-                </button>
-                <button
-                  onClick={() => setRowDensity('compact')}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
-                    rowDensity === 'compact' ? 'bg-[#292A2F] text-white font-bold' : 'text-zinc-400 hover:text-white'
-                  }`}
-                  title="Modo Compacto"
-                >
-                  <Minimize2 className="w-3 h-3 text-zinc-400" />
-                  <span className="hidden sm:inline">Compacto</span>
-                </button>
-              </div>
-
-              {/* Print button */}
-              <button
-                onClick={() => onOpenPrintModal ? onOpenPrintModal() : window.print()}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-[#1A1D24] hover:bg-[#252830] text-zinc-200 border border-white/[0.08] rounded-xl text-xs font-bold transition-all cursor-pointer shrink-0"
-              >
-                <Printer className="w-3.5 h-3.5 text-zinc-400" />
-                <span>Imprimir / PDF</span>
-              </button>
+              <details className="relative ml-auto sm:ml-0 shrink-0 text-xs" onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false; }}>
+                <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-2.5 py-2 text-zinc-300 hover:bg-white/5 hover:text-white [&::-webkit-details-marker]:hidden">
+                  <SlidersHorizontal className="h-3.5 w-3.5" /> Visualização <ChevronDown className="h-3 w-3" />
+                </summary>
+                <div className="absolute right-0 top-full z-40 mt-2 w-52 rounded-xl border border-white/10 bg-[#191c24] p-2 shadow-xl">
+                  <p className="px-2 py-1 text-[10px] uppercase tracking-wider text-zinc-500">Altura das linhas</p>
+                  <div role="group" aria-label="Densidade da escala">
+                    {([{ id: 'spacious', label: 'Amplo', icon: Maximize2 }, { id: 'compact', label: 'Compacto', icon: Minimize2 }] as const).map(density => (
+                      <button key={density.id} type="button" aria-pressed={rowDensity === density.id} onClick={() => setRowDensity(density.id)} className={`flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left ${rowDensity === density.id ? 'bg-[#00d2d3]/10 text-[#00d2d3]' : 'text-zinc-300 hover:bg-white/5'}`}>
+                        <density.icon className="h-3.5 w-3.5" /> {density.label} {rowDensity === density.id && <Check className="ml-auto h-3.5 w-3.5" />}
+                      </button>
+                    ))}
+                  </div>
+                  <button type="button" onClick={() => onOpenPrintModal ? onOpenPrintModal() : window.print()} className="mt-2 flex w-full items-center gap-2 border-t border-white/10 px-2 py-2 text-zinc-300 hover:text-white"><Printer className="h-3.5 w-3.5" /> Imprimir / PDF</button>
+                </div>
+              </details>
             </>
-          ) : (
-            <div className="text-xs text-zinc-400 font-medium">
-              Visualizando Sábados e Domingos
-            </div>
-          )}
+          ) : <span className="py-2 text-xs text-zinc-500">Visualizando sábados e domingos</span>}
         </div>
-      </div>
+      </section>
 
       {activeRegime === 'weekend' ? (
         <WeekendScheduleView onOpenLeaderAuth={onOpenLeaderAuth} />
       ) : (
         <>
-          {/* 3. CLEAN INLINE LEGEND */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 py-1.5 px-1 text-xs text-zinc-400">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-zinc-500 font-bold uppercase tracking-wider text-[10px]">LEGENDA:</span>
-          
-          <div className="flex items-center gap-1.5">
-            <span className="w-4 h-4 flex items-center justify-center font-bold rounded text-[10px] bg-[#00d2d3] text-[#003731]">
-              T
-            </span>
-            <span className="text-zinc-300 text-[11px]">Trabalha (07h-19h)</span>
+          {/* Essential states remain visible. Secondary states are available on demand. */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 text-[11px] text-zinc-400">
+            <span className="flex items-center gap-1.5"><span className="flex h-4 w-4 items-center justify-center rounded bg-[#00d2d3] text-[10px] font-bold text-[#003731]">T</span>Trabalho</span>
+            <span className="flex items-center gap-1.5"><span className="flex h-4 w-4 items-center justify-center rounded bg-zinc-800 text-[10px] font-bold text-zinc-400">D</span>Folga</span>
+            <span className="flex items-center gap-1.5"><span className="flex h-4 w-4 items-center justify-center rounded bg-[#1A1D24] text-zinc-500">-</span>Sem escala</span>
+            <details className="relative" onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false; }}>
+              <summary className="flex cursor-pointer list-none items-center gap-1 py-1 text-zinc-400 hover:text-white [&::-webkit-details-marker]:hidden">Ver legenda <ChevronDown className="h-3 w-3" /></summary>
+              <div className="absolute left-0 top-full z-40 mt-1 w-52 space-y-3 rounded-xl border border-white/10 bg-[#191c24] p-3 shadow-xl">
+                <p>Os horários de trabalho aparecem no cadastro de cada colaborador.</p>
+                <div className="flex items-center gap-2"><span className="rounded bg-[#571bc1] px-1.5 py-0.5 font-bold text-purple-100">HO</span>Home Office</div>
+                <button type="button" onClick={() => onOpenMarketplace?.()} className="flex items-center gap-2 text-zinc-300 hover:text-white"><Coins className="h-4 w-4 text-amber-300" />Plantão à venda</button>
+                {isCurrentViewingMonth && <p className="text-[#00d2d3]">O dia de hoje ({today.getDate()}) está destacado na tabela.</p>}
+              </div>
+            </details>
           </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="w-4 h-4 flex items-center justify-center font-bold rounded text-[10px] bg-[#27272a] text-[#a1a1aa]">
-              D
-            </span>
-            <span className="text-zinc-300 text-[11px]">Folga / Descanso</span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="w-4 h-4 flex items-center justify-center font-bold rounded text-[10px] bg-[#1A1D24] text-zinc-500 border border-white/[0.06]">
-              -
-            </span>
-            <span className="text-zinc-400 text-[11px]">Sem Escala</span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#571bc1] text-[#f3e8ff]">
-              HO
-            </span>
-            <span className="text-zinc-300 text-[11px]">Home Office</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onOpenMarketplace && onOpenMarketplace()}
-            className="flex items-center gap-1.5 cursor-pointer hover:opacity-80 transition-opacity"
-            title="Ver plantões anunciados à venda"
-          >
-            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
-              💰 Venda
-            </span>
-            <span className="text-zinc-300 text-[11px]">À Venda</span>
-          </button>
-        </div>
-
-        <div className="flex items-center gap-2 text-[11px] text-zinc-500">
-          {isCurrentViewingMonth && (
-            <span className="flex items-center gap-1 text-[#00d2d3]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#00d2d3]" />
-              <span>Dia de hoje ({today.getDate()}) em destaque</span>
-            </span>
-          )}
-        </div>
-      </div>
 
       {/* Toast Notification */}
       {toastNotification && (
@@ -792,11 +611,11 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
       {/* 5. ROSTER TABLE */}
       <div className="bg-[#12141A] border border-white/[0.08] rounded-2xl shadow-sm overflow-hidden">
         {/* Table top bar */}
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/[0.08] bg-[#161820]">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-white/[0.08] bg-[#161820]">
           <div className="text-[11px] font-bold tracking-wider uppercase text-zinc-400">
-            ESCALA {activeRegime} • {monthNameUpper} {currentYear} (QUINZENA {quinzenaView === 'q1' ? '1' : quinzenaView === 'q2' ? '2' : '1 & 2'})
+            {quinzenaView === 'all' ? 'Mês completo' : quinzenaView === 'q1' ? '1ª quinzena' : '2ª quinzena'}
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <button
               onClick={() => setIsComparisonModalOpen(true)}
               className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/[0.04] hover:bg-[#00d2d3]/15 text-[#00d2d3] border border-[#00d2d3]/30 text-xs font-bold transition-all cursor-pointer"
@@ -817,7 +636,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
             <thead>
               <tr className="border-b border-white/[0.08] text-[11px] font-bold uppercase tracking-wider text-zinc-400 bg-[#161820]">
                 {/* Sticky Collaborator column */}
-                <th className="sticky left-0 z-20 bg-[#161820] py-3 px-3.5 min-w-[210px] border-r border-white/[0.08]">
+                <th className="sticky left-0 z-20 bg-[#161820] py-3 px-3.5 w-[190px] min-w-[190px] max-w-[190px] md:w-auto md:min-w-[210px] md:max-w-none border-r border-white/[0.08]">
                   COLABORADORES {activeRegime} ({displayedProviders.length})
                 </th>
                 <th className="py-3 px-2 text-center w-16 text-zinc-400 font-medium border-r border-white/[0.06]">
@@ -893,15 +712,15 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                     className={`transition-colors hover:bg-white/[0.02] ${isSelected ? 'bg-white/[0.015]' : ''}`}
                   >
                     {/* Sticky Collaborator Name & Initials */}
-                    <td className={`sticky left-0 z-10 bg-[#12141A] border-r border-white/[0.08] ${rowDensity === 'compact' ? 'py-1 px-2' : 'py-2.5 px-3'}`}>
+                    <td className={`sticky left-0 z-10 bg-[#12141A] w-[190px] min-w-[190px] max-w-[190px] md:w-auto md:min-w-[210px] md:max-w-none border-r border-white/[0.08] ${rowDensity === 'compact' ? 'py-1 px-2' : 'py-2.5 px-3'}`}>
                       <div className="flex items-center gap-2">
-                        <div className={`rounded-xl bg-[#1A1D24] border border-white/[0.08] flex items-center justify-center font-bold text-white shrink-0 ${rowDensity === 'compact' ? 'w-6 h-6 text-[10px]' : 'w-8 h-8 text-xs'}`}>
+                        <div className={`rounded-xl bg-[#1A1D24] border border-white/[0.08] hidden md:flex items-center justify-center font-bold text-white shrink-0 ${rowDensity === 'compact' ? 'w-6 h-6 text-[10px]' : 'w-8 h-8 text-xs'}`}>
                           {getInitials(provider.name)}
                         </div>
-                        <div className="min-w-0 flex-1 flex items-center justify-between gap-1 group/prov">
-                          <div className="min-w-0 flex-1">
+                        <div className="min-w-0 flex-1 flex flex-col items-start md:flex-row md:items-center md:justify-between gap-1 group/prov">
+                          <div className="min-w-0 w-full md:w-auto flex-1">
                             <div className="flex items-center gap-1.5">
-                              <span className={`font-bold text-white truncate ${rowDensity === 'compact' ? 'text-[11px]' : 'text-xs'}`}>
+                              <span title={provider.name} className={`font-bold text-white truncate ${rowDensity === 'compact' ? 'text-[11px]' : 'text-xs'}`}>
                                 {provider.name}
                               </span>
                               {isSelf && (
@@ -911,7 +730,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                               )}
                             </div>
                             {rowDensity !== 'compact' && (
-                              <div className="flex items-center gap-1 text-[11px] text-zinc-400">
+                              <div className="flex items-center gap-1 whitespace-nowrap text-[10px] md:text-[11px] text-zinc-400">
                                 <span>{plantõesCount} plantões ({hoursCount}h)</span>
                                 <span className="text-zinc-600">•</span>
                                 <button

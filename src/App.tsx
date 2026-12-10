@@ -269,7 +269,7 @@ function ScheduleAppContent() {
       onShowTeam={showTeamSchedule}
       onShowMine={showMyMonth}
     >
-      {isLeaderAuthenticated && (
+      {isLeaderAuthenticated && viewMode === 'personal-calendar' && (
         <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs text-zinc-400">
           Meu cadastro na escala
           <select
@@ -323,7 +323,7 @@ function ScheduleAppContent() {
       />
 
       {activeModule !== 'escala' ? (
-        <div className="pt-[98px] md:pt-16 flex-1 flex flex-col min-h-0 overflow-hidden">
+        <div className="pt-[108px] xl:pt-16 flex-1 flex flex-col min-h-0 overflow-hidden">
           <ScheduleSyncNotice />
           <Suspense fallback={<ModuleLoadingFallback />}>
             {activeModule === 'gestor_feedbacks' ? (
@@ -366,9 +366,9 @@ function ScheduleAppContent() {
 
           {/* Shared schedule views support signed-in users on mobile, tablet and desktop. */}
           <div className={`${isUnifiedSchedule ? 'flex' : 'hidden md:flex'} flex-col flex-1`}>
-            <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-28 md:pt-20 pb-10 space-y-4">
+            <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-28 xl:pt-20 pb-10 space-y-4">
               <ScheduleSyncNotice />
-              {viewSwitcher}
+              {viewMode !== 'escala' && viewSwitcher}
               <Suspense fallback={<ModuleLoadingFallback />}>
                 {viewMode !== 'my-schedule' &&
                   viewMode !== 'personal-calendar' &&
@@ -389,6 +389,7 @@ function ScheduleAppContent() {
 
                 {viewMode === 'escala' && (
                   <EscalaGridView
+                    viewSwitcher={viewSwitcher}
                     onAddProvider={() => setProviderModalOpen(true)}
                     onOpenCollaboratorAuth={(provider) => setAuthModalProvider(provider)}
                     onOpenPrintModal={() => setPrintModalOpen(true)}

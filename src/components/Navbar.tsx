@@ -138,8 +138,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </button>
 
-          {/* Module Switcher Tabs (Desktop >= md) */}
-          <nav className="hidden md:flex items-center gap-1 p-1 bg-white/[0.04] rounded-xl border border-white/[0.06] backdrop-blur-md">
+          {/* Module Switcher Tabs (Desktop >= xl) */}
+          <nav className="hidden xl:flex items-center gap-1 p-1 bg-white/[0.04] rounded-xl border border-white/[0.06] backdrop-blur-md">
             <button
               type="button"
               onClick={() => setActiveModule('escala')}
@@ -150,7 +150,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               <Calendar className="w-3.5 h-3.5 text-[#00d2d3]" />
-              <span>Quadro Geral</span>
+              <span>Escala</span>
             </button>
 
             <button
@@ -163,7 +163,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               <Users className="w-3.5 h-3.5 text-[#00d2d3]" />
-              <span>Técnicos & CEP</span>
+              <span>Técnicos</span>
             </button>
 
             <button
@@ -176,7 +176,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               <MapPin className="w-3.5 h-3.5 text-[#00d2d3]" />
-              <span>Pontos Fixos & Agendas</span>
+              <span>Pontos</span>
             </button>
 
             <button
@@ -189,13 +189,13 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               <Activity className="w-3.5 h-3.5 text-[#00d2d3]" />
-              <span>Central Operacional</span>
+              <span>Central</span>
             </button>
           </nav>
 
           {/* Sub-tabs for Escala View */}
           {activeModule === 'escala' && (
-            <div className="hidden 2xl:flex items-center gap-1 p-0.5 rounded-lg bg-white/[0.04] border border-white/[0.05] shrink-0">
+            <div className="hidden min-[1920px]:flex items-center gap-1 p-0.5 rounded-lg bg-white/[0.04] border border-white/[0.05] shrink-0">
               <button
                 type="button"
                 onClick={() => setViewMode('escala')}
@@ -573,8 +573,8 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       </div>
 
-      {/* Mobile Module Switcher Bar (< md) */}
-      <nav className="md:hidden grid grid-cols-4 gap-1 px-2.5 py-1.5 border-t border-white/[0.06] bg-[#0a0b10]">
+      {/* Mobile and tablet module navigation (< xl) */}
+      <nav className="xl:hidden grid grid-cols-4 gap-1 px-2.5 py-1.5 border-t border-white/[0.06] bg-[#0a0b10]">
         <button
           type="button"
           onClick={() => setActiveModule('escala')}
