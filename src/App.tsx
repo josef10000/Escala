@@ -1,3 +1,4 @@
+import { ScheduleViewSwitcher } from './components/ScheduleViewSwitcher';
 import { ScheduleSyncNotice } from './components/ScheduleSyncNotice';
 import React, { Suspense, lazy, useState } from 'react';
 import { ScheduleProvider, useSchedule } from './context/ScheduleContext';
@@ -149,9 +150,22 @@ function ScheduleAppContent() {
     setActiveProviderId,
     providers,
     authenticatedProviderId,
+    isLeaderAuthenticated,
+    leaderName,
+    leaderAccounts,
+    resetFilters,
     activeModule,
     setActiveModule,
   } = useSchedule();
+
+  const [leaderCalendarProfiles, setLeaderCalendarProfiles] = useState<Record<string, string>>(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem('escalapro_leader_calendar_profiles_v1') || '{}');
+      return stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
+    } catch {
+      return {};
+    }
+  });
 
   // Modals state
   const [collaboratorAuthOpen, setCollaboratorAuthOpen] = useState(false);
@@ -224,10 +238,60 @@ function ScheduleAppContent() {
     setShiftModalOpen(true);
   };
 
-  const activeUserProvId = authenticatedProviderId || activeProviderId;
-  const currentProviderObj = activeUserProvId
-    ? providers.find((p) => p.id === activeUserProvId) || null
-    : null;
+  const normalizeName = (name: string) => name.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').toLowerCase();
+  const leaderKey = leaderAccounts.find(account => normalizeName(account.name) === normalizeName(leaderName || ''))?.id
+    || normalizeName(leaderName || '');
+  const linkedLeaderProvider = providers.find(provider => provider.id === leaderCalendarProfiles[leaderKey])
+    || providers.find(provider => leaderName && normalizeName(provider.name) === normalizeName(leaderName));
+  const personalProviderId = isLeaderAuthenticated ? linkedLeaderProvider?.id : authenticatedProviderId;
+  const activeUserProvId = isLeaderAuthenticated
+    ? activeProviderId || personalProviderId
+    : authenticatedProviderId || activeProviderId;
+  const currentProviderObj = providers.find(provider => provider.id === activeUserProvId) || null;
+  const hasSession = isLeaderAuthenticated || Boolean(authenticatedProviderId);
+  const isUnifiedSchedule = hasSession && (viewMode === 'escala' || viewMode === 'personal-calendar');
+
+  const showMyMonth = () => {
+    setActiveProviderId(personalProviderId || null);
+    setViewMode('personal-calendar');
+    if (!hasSession) setCollaboratorAuthOpen(true);
+  };
+
+  const showTeamSchedule = () => {
+    resetFilters();
+    setViewMode('escala');
+  };
+
+  const viewSwitcher = hasSession && (
+    <ScheduleViewSwitcher
+      isPersonal={viewMode === 'personal-calendar' && (!currentProviderObj || currentProviderObj.id === personalProviderId)}
+      isGeneral={viewMode === 'escala'}
+      onShowTeam={showTeamSchedule}
+      onShowMine={showMyMonth}
+    >
+      {isLeaderAuthenticated && (
+        <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs text-zinc-400">
+          Meu cadastro na escala
+          <select
+            aria-label="Meu cadastro na escala"
+            value={personalProviderId || ''}
+            onChange={event => {
+              const providerId = event.target.value;
+              const profiles = { ...leaderCalendarProfiles, [leaderKey]: providerId };
+              localStorage.setItem('escalapro_leader_calendar_profiles_v1', JSON.stringify(profiles));
+              setLeaderCalendarProfiles(profiles);
+              setActiveProviderId(providerId || null);
+              setViewMode('personal-calendar');
+            }}
+            className="min-w-0 max-w-full rounded-lg border border-white/10 bg-[#12141A] px-2 py-2 text-xs text-white sm:max-w-xs"
+          >
+            <option value="">Selecione seu nome</option>
+            {providers.map(provider => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
+          </select>
+        </label>
+      )}
+    </ScheduleViewSwitcher>
+  );
 
   return (
     <div
@@ -237,6 +301,7 @@ function ScheduleAppContent() {
     >
       {/* Global Unified Navbar (Always visible on Mobile & Desktop across ALL modules) */}
       <Navbar
+        onOpenMyCalendar={showMyMonth}
         onOpenLeaderAuth={() => setLeaderAuthModalOpen(true)}
         onOpenRequestsCenter={() => setRequestsCenterModalOpen(true)}
         onOpenNewShiftModal={handleOpenNewShift}
@@ -280,8 +345,9 @@ function ScheduleAppContent() {
       ) : (
         <>
           {/* 📱 MOBILE ESCALA VIEW (< 768px) — Plugged into the same unified Navbar shell */}
-          <div className="md:hidden pt-[98px] flex-1 flex flex-col bg-[#090A0F]">
+          {!isUnifiedSchedule && <div className="md:hidden pt-[98px] flex-1 flex flex-col bg-[#090A0F]">
           <ScheduleSyncNotice />
+            <div className="px-3.5 pt-3">{viewSwitcher}</div>
             <Suspense fallback={<ModuleLoadingFallback />}>
               <MobileScheduleView
                 onRequestSwap={() => setQuickSwapModalOpen(true)}
@@ -296,12 +362,13 @@ function ScheduleAppContent() {
                 onOpenFeedbacks={() => setActiveModule('gestor_feedbacks')}
               />
             </Suspense>
-          </div>
+          </div>}
 
-          {/* 🖥️ DESKTOP ESCALA VIEW (>= 768px) */}
-          <div className="hidden md:flex flex-col flex-1">
-            <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-20 pb-10 space-y-4">
-          <ScheduleSyncNotice />
+          {/* Shared schedule views support signed-in users on mobile, tablet and desktop. */}
+          <div className={`${isUnifiedSchedule ? 'flex' : 'hidden md:flex'} flex-col flex-1`}>
+            <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-28 md:pt-20 pb-10 space-y-4">
+              <ScheduleSyncNotice />
+              {viewSwitcher}
               <Suspense fallback={<ModuleLoadingFallback />}>
                 {viewMode !== 'my-schedule' &&
                   viewMode !== 'personal-calendar' &&
@@ -335,13 +402,16 @@ function ScheduleAppContent() {
                   (currentProviderObj ? (
                     <PersonalMonthlyCalendar
                       provider={currentProviderObj}
-                      onBackToGrid={() => setViewMode('escala')}
+                      onBackToGrid={showTeamSchedule}
                       onOpenPrintModal={() => setPrintModalOpen(true)}
                       onOpenMarketplace={() => setMarketplaceModalOpen(true)}
                       onOpenSellModal={handleOpenSellModal}
                     />
                   ) : (
                     <div className="bg-[#12141A] border border-white/[0.08] rounded-2xl p-8 text-center max-w-lg mx-auto my-8 space-y-3">
+                      {isLeaderAuthenticated ? (
+                        <p className="text-sm text-zinc-300">Escolha seu nome em “Meu cadastro na escala” para abrir o seu mês.</p>
+                      ) : <>
                       <h3 className="text-base font-bold text-white">Nenhum Perfil Selecionado</h3>
                       <p className="text-xs text-zinc-400">
                         Selecione o seu nome na lista e insira seu PIN para visualizar seu calendário
@@ -353,6 +423,7 @@ function ScheduleAppContent() {
                       >
                         + Entrar no Meu Perfil
                       </button>
+                      </>}
                     </div>
                   ))}
 

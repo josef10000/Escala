@@ -101,13 +101,12 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
   // Today reference (100% REAL)
   const today = new Date();
   const isCurrentViewingMonth = today.getFullYear() === currentYear && today.getMonth() === currentMonthIndex;
-  const todayDayNumber = isCurrentViewingMonth ? today.getDate() : Math.min(22, days.length);
-  const todayDateStr = `${currentYear}-${String(currentMonthIndex + 1).padStart(2, '0')}-${String(todayDayNumber).padStart(2, '0')}`;
+  const todayDayNumber = today.getDate();
+  const todayDateStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(todayDayNumber).padStart(2, '0')}`;
 
   // Real executed shifts vs remaining
   const executedShifts = providerShifts.filter(s => {
-    const [, , day] = s.date.split('-').map(Number);
-    return s.shiftTypeId === 'st-t' && day <= todayDayNumber;
+    return s.shiftTypeId === 'st-t' && s.date <= todayDateStr;
   }).length;
   const remainingShifts = Math.max(0, workDaysCount - executedShifts);
   const executedPercent = workDaysCount > 0 ? Math.round((executedShifts / workDaysCount) * 100) : 0;
@@ -123,7 +122,7 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
   if (nextShift) {
     const [, , d] = nextShift.date.split('-');
     const nextDayNum = Number(d);
-    const diffDays = nextDayNum - todayDayNumber;
+    const diffDays = Math.round((Date.UTC(currentYear, currentMonthIndex, nextDayNum) - Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000);
     const dayLabel = diffDays === 0 ? 'Hoje' : diffDays === 1 ? 'Amanhã' : `Em ${diffDays} dias`;
     nextShiftTitle = `${dayLabel}, ${d}/${String(currentMonthIndex + 1).padStart(2, '0')}`;
     nextShiftSubtitle = `${provider.entryTime || '07:00'} às ${provider.exitTime || '19:00'} • ${nextShift.workModality === 'home_office' ? 'Remoto / Telemedicina' : 'Setor Presencial'}`;
@@ -179,7 +178,7 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
               </span>
             </div>
 
-            <div className="flex items-baseline gap-2.5">
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
               <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
                 Meu Calendário
               </h1>
@@ -189,7 +188,7 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
             </div>
 
             <p className="text-xs text-zinc-400 max-w-2xl">
-              Visão consolidada de escalas presenciais, plantões diurnos e intervalos regulamentares de descanso hospitalar.
+              {provider.name}
             </p>
           </div>
 
@@ -331,12 +330,12 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
           {prevMonthDays.map((pmd, idx) => (
             <div
               key={`prev-${idx}`}
-              className="min-h-[110px] sm:min-h-[125px] p-2 sm:p-2.5 bg-[#0e1015]/60 flex flex-col justify-between opacity-40 select-none"
+              className="min-w-0 min-h-[90px] sm:min-h-[125px] p-1 sm:p-2.5 bg-[#0e1015]/60 flex flex-col justify-between opacity-40 select-none"
             >
               <div className="text-xs font-bold text-zinc-500">
                 {String(pmd.dayNumber).padStart(2, '0')}
               </div>
-              <div className="text-[10px] text-zinc-600 font-medium">
+              <div className="hidden sm:block truncate text-[10px] text-zinc-600 font-medium">
                 {pmd.monthName}
               </div>
             </div>
@@ -345,8 +344,8 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
           {/* Current month days */}
           {days.map(d => {
             const shift = getShiftForDate(d.dateStr);
-            const isToday = d.dayNumber === todayDayNumber;
-            const isHoliday = d.dayNumber === 12; // Outubro 12
+            const isToday = isCurrentViewingMonth && d.dayNumber === todayDayNumber;
+            const isHoliday = currentMonthIndex === 9 && d.dayNumber === 12;
             const isWeekend = d.dayOfWeek === 0 || d.dayOfWeek === 6;
 
             const isWork = shift?.shiftTypeId === 'st-t';
@@ -356,7 +355,7 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
             return (
               <div
                 key={d.dateStr}
-                className={`min-h-[110px] sm:min-h-[125px] p-2 sm:p-2.5 flex flex-col justify-between transition-colors relative group ${
+                className={`min-w-0 min-h-[90px] sm:min-h-[125px] p-1 sm:p-2.5 flex flex-col justify-between transition-colors relative group ${
                   isToday
                     ? 'bg-[#00d2d3]/[0.03] ring-1 ring-[#00d2d3]/50'
                     : isWeekend
@@ -365,25 +364,25 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
                 }`}
               >
                 {/* Top Row: Date Number and Badges */}
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-1">
                   <div className="flex items-center gap-1.5">
                     <span className={`text-xs sm:text-sm font-black ${isToday ? 'text-[#00d2d3]' : isWeekend ? 'text-[#ddb7ff]' : 'text-zinc-200'}`}>
                       {String(d.dayNumber).padStart(2, '0')}
                     </span>
                     {isHoliday && (
-                      <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                      <span className="hidden lg:inline px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
                         Feriado
                       </span>
                     )}
                   </div>
 
                   {isWork && (
-                    <span className="text-[10px] font-bold text-zinc-400 bg-[#1A1D24] px-1.5 py-0.5 rounded border border-white/[0.06]">
+                    <span className="hidden lg:inline text-[10px] font-bold text-zinc-400 bg-[#1A1D24] px-1.5 py-0.5 rounded border border-white/[0.06]">
                       {isHomeOffice ? 'HO' : '12h'}
                     </span>
                   )}
                   {isToday && (
-                    <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black uppercase bg-[#00d2d3] text-[#003731]">
+                    <span className="hidden lg:inline px-1.5 py-0.2 rounded-full text-[9px] font-black uppercase bg-[#00d2d3] text-[#003731]">
                       HOJE
                     </span>
                   )}
@@ -396,10 +395,10 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
                       /* Home Office Telemedicina */
                       <div className="space-y-0.5">
                         <div className="bg-[#571bc1] text-[#f3e8ff] px-2 py-1 rounded-md text-[10px] font-black flex items-center justify-between shadow-xs">
-                          <span>TELEMEDICINA</span>
-                          <span className="text-[9px] opacity-90">08h-18h</span>
+                          <span className="lg:hidden">HO</span><span className="hidden lg:inline">TELEMEDICINA</span>
+                          <span className="hidden lg:inline text-[9px] opacity-90">08h-18h</span>
                         </div>
-                        <div className="text-[10px] text-zinc-400 truncate pl-0.5">
+                        <div className="hidden lg:block text-[10px] text-zinc-400 truncate pl-0.5">
                           Triagem Regulada Remota
                         </div>
                       </div>
@@ -407,10 +406,10 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
                       /* Presencial Trabalha */
                       <div className="space-y-0.5">
                         <div className="bg-[#00d2d3]/15 text-[#00d2d3] border border-[#00d2d3]/30 px-2 py-1 rounded-md text-[10px] font-black flex items-center justify-between shadow-xs">
-                          <span>TRABALHA</span>
-                          <span className="text-[9px] font-bold opacity-90">07h-19h</span>
+                          <span className="lg:hidden">T</span><span className="hidden lg:inline">TRABALHA</span>
+                          <span className="hidden lg:inline text-[9px] font-bold opacity-90">07h-19h</span>
                         </div>
-                        <div className="text-[10px] text-zinc-400 truncate pl-0.5">
+                        <div className="hidden lg:block text-[10px] text-zinc-400 truncate pl-0.5">
                           {d.dayNumber === 5 ? 'UTI Geral • Leitos 01-10' :
                            d.dayNumber === 7 ? 'UTI Geral • Plantão Diurno' :
                            d.dayNumber === 13 ? 'UTI Geral • Posto A' :
@@ -423,17 +422,17 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
                     /* Resting / Folga */
                     <div className="space-y-0.5 pl-0.5">
                       <div className="text-[11px] font-semibold text-zinc-500 flex items-center gap-1.5">
-                        <span>FOLGA</span>
-                        <span className="text-[10px] text-zinc-600 font-normal">
+                        <span className="sm:hidden">D</span><span className="hidden sm:inline">FOLGA</span>
+                        <span className="hidden lg:inline text-[10px] text-zinc-600 font-normal">
                           {isHoliday ? 'N. S. Aparecida' :
                            isWeekend ? 'Fim de sem.' :
                            d.dayNumber === 6 ? 'Intervalo Legal 36h' :
                            isToday ? 'Intervalo Atual' : 'Descanso'}
                         </span>
                       </div>
-                      {isToday && (
-                        <div className="text-[10px] text-[#00d2d3] font-bold">
-                          Próximo: Plantão Amanhã
+                      {isToday && nextShift && (
+                        <div className="hidden lg:block text-[10px] text-[#00d2d3] font-bold">
+                          Próximo: {nextShiftTitle}
                         </div>
                       )}
                     </div>

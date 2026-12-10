@@ -24,6 +24,7 @@ import {
 import { useSchedule } from '../context/ScheduleContext';
 
 interface NavbarProps {
+  onOpenMyCalendar?: () => void;
   onOpenLeaderAuth: () => void;
   onOpenRequestsCenter?: () => void;
   onOpenNewShiftModal?: () => void;
@@ -42,6 +43,7 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
+  onOpenMyCalendar,
   onOpenLeaderAuth,
   onOpenRequestsCenter,
   onOpenProviderModal,
@@ -208,7 +210,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
               <button
                 type="button"
-                onClick={() => setViewMode('personal-calendar')}
+                onClick={() => onOpenMyCalendar ? onOpenMyCalendar() : setViewMode('personal-calendar')}
                 className={`px-2.5 py-1 rounded text-xs transition-all cursor-pointer font-medium whitespace-nowrap ${
                   viewMode === 'personal-calendar'
                     ? 'bg-white/[0.12] text-white font-semibold shadow-xs'
