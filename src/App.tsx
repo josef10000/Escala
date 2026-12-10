@@ -312,7 +312,6 @@ function ScheduleAppContent() {
           setAuthModalProvider(null);
           setCollaboratorAuthOpen(true);
         }}
-        onOpenMarketplace={() => setMarketplaceModalOpen(true)}
         onOpenProfileModal={() => setProfileModalOpen(true)}
         onOpenImportModal={() => setImportScheduleModalOpen(true)}
         onOpenAnnouncements={() => setAnnouncementsOpen(true)}
@@ -604,6 +603,7 @@ function ScheduleAppContent() {
 
         {profileModalOpen && (
           <CollaboratorProfileModal
+            onOpenMarketplace={() => setMarketplaceModalOpen(true)}
             isOpen={profileModalOpen}
             onClose={() => setProfileModalOpen(false)}
             onOpenCollaboratorAuth={() => setCollaboratorAuthOpen(true)}

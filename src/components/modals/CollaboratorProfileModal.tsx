@@ -18,6 +18,8 @@ import {
   Users,
   Trash2,
   SlidersHorizontal,
+  Coins,
+  ChevronRight,
 } from 'lucide-react';
 
 interface CollaboratorProfileModalProps {
@@ -26,6 +28,7 @@ interface CollaboratorProfileModalProps {
   onOpenCollaboratorAuth?: () => void;
   onOpenLeaderAuth?: () => void;
   onOpenAdvancedTeamModal?: () => void;
+  onOpenMarketplace?: () => void;
 }
 
 export const CollaboratorProfileModal: React.FC<CollaboratorProfileModalProps> = ({
@@ -34,6 +37,7 @@ export const CollaboratorProfileModal: React.FC<CollaboratorProfileModalProps> =
   onOpenCollaboratorAuth,
   onOpenLeaderAuth,
   onOpenAdvancedTeamModal,
+  onOpenMarketplace,
 }) => {
   const {
     currentYear,
@@ -119,6 +123,26 @@ export const CollaboratorProfileModal: React.FC<CollaboratorProfileModalProps> =
   }, [isOpen, isLeaderAuthenticated, leaderName, currentLeaderAccount, currentProviderObj, activeRegime]);
 
   if (!isOpen) return null;
+
+  const availableSalesCount = shiftSaleOffers.filter(offer => offer.status === 'available').length;
+  const marketplaceAction = onOpenMarketplace && (
+    <button
+      type="button"
+      onClick={() => {
+        onClose();
+        onOpenMarketplace();
+      }}
+      className="flex w-full items-center gap-3 rounded-2xl border border-amber-500/20 bg-amber-500/[0.06] p-4 text-left transition-colors hover:bg-amber-500/10"
+    >
+      <Coins className="h-5 w-5 shrink-0 text-amber-300" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold text-amber-200">Venda de plantões</span>
+        <span className="mt-1 block text-xs text-zinc-400">Anuncie seus plantões e consulte o mural.</span>
+      </span>
+      {availableSalesCount > 0 && <span className="rounded-full bg-amber-500/15 px-2 py-1 text-xs font-bold text-amber-300">{availableSalesCount}</span>}
+      <ChevronRight className="h-4 w-4 shrink-0 text-zinc-500" />
+    </button>
+  );
 
   // ============================================================================
   // MODE 1: LEADER PROFILE (Leader NEVER enters schedule + creates attendants here)
@@ -290,6 +314,7 @@ export const CollaboratorProfileModal: React.FC<CollaboratorProfileModalProps> =
 
           {/* Scrollable Body */}
           <div className="p-6 overflow-y-auto space-y-4 text-sm">
+            {marketplaceAction}
             {/* PRIMARY SECTION: Cadastrar Novo Atendente na Escala (Exclusivo no Perfil do Líder) */}
             <form
               onSubmit={handleCreateAttendant}
@@ -891,6 +916,7 @@ export const CollaboratorProfileModal: React.FC<CollaboratorProfileModalProps> =
         )}
 
         <div className="p-6 overflow-y-auto space-y-4 text-sm">
+          {marketplaceAction}
           {/* Quick Stats Grid */}
           <div className="grid grid-cols-3 gap-3">
             <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/5 text-center shadow-sm">

@@ -6,7 +6,6 @@ import {
   LogOut,
   Share2,
   User as UserIcon,
-  Coins,
   Calendar,
   Users,
   MapPin,
@@ -33,7 +32,6 @@ interface NavbarProps {
   onOpenShareModal?: () => void;
   onOpenCollaboratorAuth?: () => void;
   onOpenExecutiveReportModal?: () => void;
-  onOpenMarketplace?: () => void;
   onOpenProfileModal?: () => void;
   onOpenImportModal?: () => void;
   onOpenAnnouncements?: () => void;
@@ -50,7 +48,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenShareModal,
   onOpenCollaboratorAuth,
   onOpenExecutiveReportModal,
-  onOpenMarketplace,
   onOpenProfileModal,
   onOpenAuditLog,
   onOpenWeekendDutyModal,
@@ -66,7 +63,6 @@ export const Navbar: React.FC<NavbarProps> = ({
     logoutLeader,
     swapRequests,
     scheduleRequests,
-    shiftSaleOffers,
     viewMode,
     setViewMode,
     activeModule,
@@ -79,7 +75,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   const pendingSwapsCount = swapRequests.filter(s => s.status === 'pending_supervisor').length;
   const pendingRequestsCount = scheduleRequests.filter(r => r.status === 'pending').length;
   const totalPending = pendingSwapsCount + pendingRequestsCount;
-  const availableSalesCount = shiftSaleOffers.filter(s => s.status === 'available').length;
 
   // Active or authenticated collaborator / leader profile (Leaders NEVER appear in `providers`)
   const authProviderObj = authenticatedProviderId ? providers.find(p => p.id === authenticatedProviderId) : null;
@@ -118,24 +113,15 @@ export const Navbar: React.FC<NavbarProps> = ({
               setActiveModule('escala');
               setViewMode('escala');
             }}
-            className="flex items-center gap-2 cursor-pointer group shrink-0"
+            aria-label="OminiHub — início"
+            className="relative flex h-12 w-[160px] shrink-0 items-center overflow-hidden sm:h-14 sm:w-[240px]"
           >
             <img
               src="/assets/aistudio/1-Photoroom_fd21f84e.png"
-              alt="OminiHub Logo"
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-contain transform group-hover:scale-105 transition-transform"
+              alt="OminiHub"
+              className="absolute left-0 top-1/2 h-auto w-full -translate-y-1/2"
             />
-            <div className="flex flex-col text-left">
-              <span className="font-black text-sm tracking-tight text-white flex items-center gap-1">
-                <span>OminiHub</span>
-                <span className="text-[10px] font-mono px-1 py-0.2 rounded bg-cyan-500/20 text-cyan-300 font-bold border border-cyan-500/30">
-                  PRO
-                </span>
-              </span>
-              <span className="hidden sm:block text-[9px] text-[#78958c] font-medium tracking-wider uppercase -mt-0.5">
-                Escala & Produtividade
-              </span>
-            </div>
+            <span className="absolute right-0 top-0 rounded border border-cyan-500/30 bg-cyan-500/15 px-1 text-[9px] font-bold text-cyan-300">PRO</span>
           </button>
 
           {/* Module Switcher Tabs (Desktop >= xl) */}
@@ -254,24 +240,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           )}
 
-          {/* Venda & Repasse de Plantões PJ */}
-          {onOpenMarketplace && (
-            <button
-              type="button"
-              onClick={onOpenMarketplace}
-              className="h-8 px-2 sm:px-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-xs font-medium border border-amber-500/25 flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-              title="Mural de venda e compra de plantões remunerados PJ"
-            >
-              <Coins className="w-3.5 h-3.5 text-amber-400" />
-              <span className="hidden lg:inline whitespace-nowrap">Venda Plantões</span>
-              {availableSalesCount > 0 && (
-                <span className="px-1.5 py-0.2 bg-amber-400 text-black rounded-full text-[10px] font-black">
-                  {availableSalesCount}
-                </span>
-              )}
-            </button>
-          )}
-
           {/* Share Schedule Action Button */}
           {onOpenShareModal && (
             <button
@@ -300,7 +268,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               >
                 <ShieldCheck className="w-4 h-4 text-cyan-400 shrink-0" />
                 <span className="hidden sm:inline font-semibold tracking-wide">Painel do Gestor</span>
-                <span className="sm:hidden font-semibold">Gestão</span>
+                <span className="hidden min-[420px]:inline sm:hidden font-semibold">Gestão</span>
                 {totalPending > 0 && (
                   <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-rose-500 text-white animate-pulse">
                     {totalPending}
