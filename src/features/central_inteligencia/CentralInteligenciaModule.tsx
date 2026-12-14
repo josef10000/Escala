@@ -1,3 +1,5 @@
+import { PJPanel } from '../../components/PJPanel';
+import { TechnicianPlan } from './components/TechnicianPlan';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   LayoutDashboard,
@@ -753,6 +755,8 @@ export const CentralInteligenciaModule: React.FC = () => {
         className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3.5 py-4 sm:px-8 sm:py-8"
       >
         <div className="max-w-6xl mx-auto">
+          <PJPanel central />
+          <TechnicianPlan people={prestadores} records={encaixes} agendas={dailyAgendas} />
           {activeTab === 'overview' && (
             <OverviewView
               connectionStatus={connectionStatus}

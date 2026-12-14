@@ -197,7 +197,7 @@ export const AutoScheduleModal: React.FC<AutoScheduleModalProps> = ({
               <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 flex items-start gap-2 text-xs">
                 <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                 <span>
-                  O preenchimento automático irá sobrescrever plantões existentes do mês de{' '}
+                  O preenchimento automático preencherá apenas os dias sem escala de{' '}
                   <strong>{MONTH_NAMES_PT[currentMonthIndex]}</strong> para os setores selecionados.
                 </span>
               </div>

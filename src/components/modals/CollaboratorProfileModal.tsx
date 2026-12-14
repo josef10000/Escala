@@ -1,3 +1,4 @@
+import {PJPanel} from '../PJPanel';
 import React, { useState, useEffect } from 'react';
 import { useSchedule } from '../../context/ScheduleContext';
 import { TeamGroup, WorkRegime } from '../../types';
@@ -314,7 +315,7 @@ export const CollaboratorProfileModal: React.FC<CollaboratorProfileModalProps> =
 
           {/* Scrollable Body */}
           <div className="p-6 overflow-y-auto space-y-4 text-sm">
-            {marketplaceAction}
+            <PJPanel/>{marketplaceAction}
             {/* PRIMARY SECTION: Cadastrar Novo Atendente na Escala (Exclusivo no Perfil do Líder) */}
             <form
               onSubmit={handleCreateAttendant}
@@ -916,7 +917,7 @@ export const CollaboratorProfileModal: React.FC<CollaboratorProfileModalProps> =
         )}
 
         <div className="p-6 overflow-y-auto space-y-4 text-sm">
-          {marketplaceAction}
+          <PJPanel/>{marketplaceAction}
           {/* Quick Stats Grid */}
           <div className="grid grid-cols-3 gap-3">
             <div className="p-3 rounded-2xl bg-white/[0.03] border border-white/5 text-center shadow-sm">

@@ -1,3 +1,4 @@
+import {PJPanel} from '../PJPanel';
 import { ScheduleInsights } from '../ScheduleInsights';
 import { monthKey, eligible } from '../../utils/duty';
 import { journal } from '../../lib/journal';
@@ -466,14 +467,14 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
               <>
                 Hoje, {today.getDate()}/{String(currentMonthIndex + 1).padStart(2, '0')}
                 <span className="mx-2 text-zinc-600">·</span>
-                <span className="text-[#00d2d3]">{todayWorkersCount} em turno</span>
+                <span className="text-[#00d2d3]">{todayWorkersCount} escalados</span>
                 <span className="mx-2 text-zinc-600">·</span>
                 {todayOffCount} de folga · {regimeProviders.length-todayWorkersCount-todayOffCount} sem escala
               </>
             ) : 'Consulte e organize a escala da equipe'}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">{viewSwitcher}<ScheduleInsights/></div>
+        <div className="flex flex-wrap items-center gap-3">{viewSwitcher}<PJPanel/><ScheduleInsights/></div>
       </header>
 
       {/* One control row scrolls horizontally on smaller screens. The menu stays accessible. */}

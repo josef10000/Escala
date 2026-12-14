@@ -1,3 +1,4 @@
+import {offset} from '../../utils/operations';
 import React, { useState } from 'react';
 import { useSchedule } from '../../context/ScheduleContext';
 import { AbsenceType } from '../../types';
@@ -46,7 +47,8 @@ export const AbsenceBatchModal: React.FC<AbsenceBatchModalProps> = ({
   );
   const [absenceType, setAbsenceType] = useState<AbsenceType>('vacation');
   const [startDate, setStartDate] = useState<string>(defaultStart);
-  const [endDate, setEndDate] = useState<string>(defaultEnd);
+  const [customEnd, setEndDate] = useState<string>(defaultEnd);
+  const endDate=absenceType==='vacation' && startDate ? offset(startDate,6) : customEnd;
   const [notes, setNotes] = useState<string>('');
   const [successMsg, setSuccessMsg] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string>('');
@@ -91,6 +93,7 @@ export const AbsenceBatchModal: React.FC<AbsenceBatchModalProps> = ({
       notes: notes.trim() || undefined,
     });
 
+    if(!appliedCount) return setErrorMsg('Confira se o mês está fechado ou se há uma venda ou troca pendente.');
     setSuccessMsg(`Sucesso! ${appliedCount} dia(s) de afastamento lançados na escala.`);
     setTimeout(() => {
       onClose();
@@ -124,7 +127,7 @@ export const AbsenceBatchModal: React.FC<AbsenceBatchModalProps> = ({
             </div>
             <div>
               <h3 className="text-base font-semibold text-white tracking-tight">
-                Lançar Férias ou Afastamento
+                Lançar Semana de folga ou Afastamento
               </h3>
               <p className="text-xs text-neutral-400 font-medium">
                 Bloqueia o período e anota na escala do colaborador
@@ -176,7 +179,7 @@ export const AbsenceBatchModal: React.FC<AbsenceBatchModalProps> = ({
                 }`}
               >
                 {typeIcons.vacation}
-                <span>Férias</span>
+                <span>Semana de folga</span>
               </button>
 
               <button
@@ -242,7 +245,7 @@ export const AbsenceBatchModal: React.FC<AbsenceBatchModalProps> = ({
               <input
                 type="date"
                 required
-                value={endDate}
+                value={endDate} readOnly={absenceType==='vacation'}
                 onChange={e => setEndDate(e.target.value)}
                 className="w-full px-3.5 py-2.5 bg-[#161922] border border-white/[0.08] rounded-xl font-medium text-white focus:outline-none focus:border-amber-500/50"
               />

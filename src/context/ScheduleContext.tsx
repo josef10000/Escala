@@ -1,3 +1,4 @@
+import { fillBlanks, lastDay, offset, covers, unavailable, type Operation, type Operations } from '../utils/operations';
 import { countSync, recordChanges } from '../lib/journal';
 import { transfer, eligible } from '../utils/duty';
 import { jsonValuesEqual, serializeJson } from '../utils/jsonEquality';
@@ -138,6 +139,8 @@ interface ScheduleContextType {
   cellChanges: ScheduleCellChanges;
   swapRequests: SwapRequest[];
   scheduleRequests: ScheduleRequest[];
+  operations:Operations;
+  saveOperation:(item:Operation)=>Promise<void>;
   attendanceIncidents: AttendanceIncident[];
   shiftSaleOffers: ShiftSaleOffer[];
   isPublished: boolean;
@@ -567,6 +570,7 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   });
 
+  const [operations,setOperations]=useState<Operations>({});
   const [attendanceIncidents, setAttendanceIncidents] = useState<AttendanceIncident[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEYS.INCIDENTS);
@@ -890,6 +894,7 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           pendingScheduleWriteRef.current = readPendingScheduleWrite();
           setPendingScheduleWrite(pendingScheduleWriteRef.current);
           const data: DocumentData = applyPendingScheduleWrite(docSnap.data(), pendingScheduleWriteRef.current);
+          setOperations(data.pjOperations || {});
           if (data.cellChanges && typeof data.cellChanges === 'object') {
             recordChanges(data.cellChanges);
             cellChangesRef.current = data.cellChanges;
@@ -1623,6 +1628,8 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
       const buyer:Provider=remote?.providers?.find((p:Provider)=>p.id===buyerProviderId);
       if (!offer || !buyer || !remote) throw new Error('Oferta indisponível.');
       if (remote.publishedMonths?.['closed-'+offer.date.slice(0,7)] || remote.publishedMonths?.[offer.date.slice(0,7)]===false) throw new Error('Mês fechado.');
+      if(remote.assignments?.some((r:ShiftAssignment)=>r.providerId===buyer.id && r.date===offer.date && r.notes?.includes('Semana de folga')) ||
+          unavailable(Object.values(remote.pjOperations||{}),buyer.id,offer.date)) throw Error('Indisponibilidade registrada para esse dia.');
       const next=transfer(offer,buyer,remote.assignments,remote.swapRequests || []);
       const stamp=new Date().toISOString();
       const changes=collectAssignmentChanges(remote.assignments,next,shiftTypes,departments,stamp,buyer.name);
@@ -1943,6 +1950,9 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
   }) => {
     const requesterShift = assignments.find(a => a.id === data.requesterShiftId);
     if (!requesterShift || !requesterShift.providerId || (!isLeaderAuthenticated && requesterShift.providerId!==authenticatedProviderId)) throw new Error('Entre no perfil titular do plantão.');
+    if(unavailable(Object.values(operations),data.targetProviderId,requesterShift.date) ||
+       data.targetDate && unavailable(Object.values(operations),requesterShift.providerId,data.targetDate))
+      throw Error('Há uma folga aprovada ou indisponibilidade nessa troca.');
     if(closed(requesterShift.date) || (data.targetDate && closed(data.targetDate)) ||
        shiftSaleOffers.some(o=>o.status==='available' && [data.requesterShiftId,data.targetShiftId].includes(o.shiftAssignmentId)))
       throw new Error('Mês fechado ou plantão à venda. Revise a solicitação.');
@@ -1976,6 +1986,9 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
 
     if(!isLeaderAuthenticated || swap.status!=='pending_supervisor' || closed(swap.requesterDate) || (swap.targetDate && closed(swap.targetDate))) return;
     if(shiftSaleOffers.some(o=>o.status==='available' && [swap.requesterShiftId,swap.targetShiftId].includes(o.shiftAssignmentId))) return alert('Há um plantão à venda nessa troca.');
+    if(unavailable(Object.values(operations),swap.targetProviderId,swap.requesterDate) ||
+       swap.targetDate && unavailable(Object.values(operations),swap.requesterProviderId,swap.targetDate))
+      return alert('Há uma folga aprovada ou indisponibilidade nessa troca.');
     const reqName = providers.find(p => p.id === swap.requesterProviderId)?.name || 'Colaborador';
     const tgtName = providers.find(p => p.id === swap.targetProviderId)?.name || 'Colaborador';
 
@@ -2004,6 +2017,7 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
 
     for(const shift of updatedAssignments.filter(a=>[swap.requesterShiftId,swap.targetShiftId].includes(a.id))){
       const conflicts=updatedAssignments.filter(a=>a.id!==shift.id && a.providerId===shift.providerId && a.date===shift.date);
+      if(conflicts.some(a=>a.notes?.includes('Semana de folga'))) return alert('Semana de folga registrada.');
       if(conflicts.some(a=>a.shiftTypeId!=='st-d')) return alert('Já existe um plantão na data.');
       const original=assignments.find(a=>a.id===shift.id)!;
       updatedAssignments=updatedAssignments.map(a=>conflicts.includes(a)?{...a,providerId:original.providerId}:a);
@@ -2274,16 +2288,14 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
       }
     });
 
-    // Replace assignments for this month
-    const existingOtherMonths = assignments.filter(a => {
-      const [y, m] = a.date.split('-').map(Number);
-      return !(y === year && m === monthIndex + 1);
-    });
-
-    const combined = [...existingOtherMonths, ...newAssignments];
+    if(!isLeaderAuthenticated || closed(firstOfMonthStr)) return 0;
+    const eligibleTeam=providers.filter(p=>!p.excludedScheduleMonths?.includes(firstOfMonthStr.slice(0,7)));
+    const additions=fillBlanks(assignments,newAssignments,eligibleTeam,Object.values(operations));
+    if(!additions.length) return 0;
+    const combined=[...assignments,...additions];
     setAssignments(combined);
-    syncToFirebase({ assignments: combined });
-    return newAssignments.length;
+    void syncToFirebase({assignments:combined});
+    return additions.length;
   };
 
   // Month Publish Status
@@ -2498,20 +2510,17 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
       }
     });
 
-    const existingOther = assignments.filter(a => {
-      const [y, m] = a.date.split('-').map(Number);
-      const isTargetMonth = y === year && m === monthIndex + 1;
-      const isRegimeProv = currentRegimeProviders.some(p => p.id === a.providerId);
-      return !(isTargetMonth && isRegimeProv);
-    });
-
-    const combined = [...existingOther, ...newAssignments];
+    if(!isLeaderAuthenticated || closed(firstOfMonthStr)) return 0;
+    const eligibleTeam=providers.filter(p=>!p.excludedScheduleMonths?.includes(firstOfMonthStr.slice(0,7)));
+    const additions=fillBlanks(assignments,newAssignments,eligibleTeam,Object.values(operations));
+    if(!additions.length) return 0;
+    const combined=[...assignments,...additions];
     setAssignments(combined);
-    syncToFirebase({ assignments: combined });
-    return newAssignments.length;
+    void syncToFirebase({assignments:combined});
+    return additions.length;
   };
 
-  // Apply Absence Range (Férias, Atestado, Licença por período)
+  // Apply Absence Range (Semana de folga, Atestado, Licença por período)
   const applyAbsenceRange = (data: {
     providerId: string;
     startDate: string;
@@ -2520,7 +2529,14 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
     notes?: string;
   }): number => {
     const prov = providers.find(p => p.id === data.providerId);
-    if (!prov) return 0;
+    if (!prov || !isLeaderAuthenticated || !data.startDate || !data.endDate) return 0;
+    if(data.type==='vacation' && data.endDate!==offset(data.startDate,6)) return 0;
+    for(let d=data.startDate;d<=data.endDate;d=offset(d,1)){
+      const day=assignments.filter(a=>a.providerId===prov.id && a.date===d);
+      if(prov.excludedScheduleMonths?.includes(d.slice(0,7)) || day.length>1 || day.some(a=>a.status!=='confirmed')) return 0;
+      if(closed(d) || shiftSaleOffers.some(o=>o.providerId===prov.id && o.date===d && o.status==='available') ||
+        swapRequests.some(r=>r.status==='pending_supervisor' && [r.requesterProviderId,r.targetProviderId].includes(prov.id) && [r.requesterDate,r.targetDate].includes(d))) return 0;
+    }
 
     const [sy, sm, sd] = data.startDate.split('-').map(Number);
     const [ey, em, ed] = data.endDate.split('-').map(Number);
@@ -2528,7 +2544,7 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
     const endDt = new Date(ey, em - 1, ed);
 
     const typeLabels: Record<AbsenceType, string> = {
-      vacation: '🏖️ Férias',
+      vacation: '🏖️ Semana de folga',
       medical: '🏥 Atestado Médico',
       maternity: '👶 Licença',
       compensation: '⏳ Folga Compensatória',
@@ -2550,7 +2566,8 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
         updated[existingIdx] = {
           ...updated[existingIdx],
           shiftTypeId: 'st-d',
-          notes: noteText,
+          notes: [updated[existingIdx].notes,noteText].filter(Boolean).join(' · '),
+          acknowledgedByProvider:false,
           updatedAt: new Date().toISOString(),
         };
       } else {
@@ -2623,6 +2640,63 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
     });
   };
 
+  async function saveOperation(item:Operation){
+    const actor=isLeaderAuthenticated ? 'Gestor · '+leaderName : authenticatedProviderId;
+    if(!actor) throw Error('Entre no seu perfil.');
+    const ref=doc(db,'schedule_store','main');
+    await runTransaction(db,async tx=>{
+      const data=(await tx.get(ref)).data();
+      if(!data) throw Error('Escala indisponível.');
+      const events:Operations=data.pjOperations||{};
+      const previous=events[item.id];
+      if(item.kind==='capacity' && (!Number.isSafeInteger(item.amount) || item.amount!<0)) throw Error('Limite inválido.');
+      if(previous && (previous.status || !item.status || previous.kind!==item.kind)) throw Error('Este registro já foi atualizado.');
+      if(!previous && (item.status || (!isLeaderAuthenticated && (item.owner!==actor || ['rate','hours','capacity'].includes(item.kind))))) throw Error('Ação não permitida.');
+      if(item.kind==='rate') throw Error('Simulação disponível apenas localmente.');
+      if(previous && (item.status==='cancelled' ? previous.kind!=='preference' || previous.owner!==actor : item.status==='received' ? previous.kind!=='handover' || previous.target!==actor : !isLeaderAuthenticated || !['week','day'].includes(previous.kind))) throw Error('Revisão não permitida.');
+      const now=new Date().toISOString();
+      const entry=previous?{...previous,status:item.status,reviewer:actor,reviewed:now}:item;
+      if(['day','week'].includes(entry.kind) && entry.status!=='rejected'){
+        const owner=data.providers?.find((p:Provider)=>p.id===entry.owner);
+        if(!owner || owner.status==='inactive' || [entry.date,lastDay(entry)].some(d=>owner.excludedScheduleMonths?.includes(d.slice(0,7))))
+          throw Error('Prestador fora da escala nesse período.');
+        if(Object.values(events).some(e=>e.id!==entry.id && e.owner===entry.owner && ['week','day'].includes(e.kind) &&
+          e.status!=='rejected' && e.date<=lastDay(entry) && lastDay(e)>=entry.date))
+          throw Error('Já existe uma folga solicitada ou aprovada neste período.');
+      }
+      // Keep only the latest receipt per month and latest capacity per technician/day.
+      const recordKey=['capacity','read'].includes(item.kind)?[item.kind,item.date,item.owner].join(':'):item.id;
+      const update:Record<string,unknown>={pjOperations:{[recordKey]:entry}};
+      if(previous && item.status==='approved'){
+        if(readPendingScheduleWrite()) throw Error('Sincronize a escala antes de aprovar.');
+        const rows:ShiftAssignment[]=data.assignments||[];
+        const next=[...rows];
+        if(!data.providers?.some((p:Provider)=>p.id===entry.owner)) throw Error('Cadastro indisponível.');
+        for(let date=entry.date;date<=lastDay(entry);date=offset(date,1)){
+          if(data.publishedMonths?.['closed-'+date.slice(0,7)]) throw Error('Há um mês fechado no período.');
+          const day=rows.filter(a=>a.providerId===entry.owner && a.date===date);
+          if(day.length>1 || day[0]?.status && day[0].status!=='confirmed' ||
+             data.shiftSaleOffers?.some((o:ShiftSaleOffer)=>o.providerId===entry.owner && o.date===date && o.status==='available') ||
+             data.swapRequests?.some((r:SwapRequest)=>r.status==='pending_supervisor' && [r.requesterProviderId,r.targetProviderId].includes(entry.owner) && [r.requesterDate,r.targetDate].includes(date)))
+            throw Error('Conflito no período. Confira vendas, trocas e duplicidades.');
+          const existing=day[0];
+          const row:ShiftAssignment={...(existing||{id:crypto.randomUUID(),createdAt:now,departmentId:'dept-1'}),providerId:entry.owner,date,
+            updatedAt:now,status:'confirmed',shiftTypeId:'st-d',acknowledgedByProvider:false,
+            notes:[existing?.notes,entry.kind==='week'?'Semana de folga':'Folga aprovada'].filter(Boolean).join(' · ')};
+          if(existing) next[next.indexOf(existing)]=row;
+          else next.push(row);
+        }
+        update.assignments=next;
+        update.cellChanges=collectAssignmentChanges(rows,next,shiftTypes,departments,now,actor);
+        update.updatedAt=now;
+        update.lastUpdatedBy=actor;
+      }
+      countSync('reads');
+      countSync('writes');
+      tx.set(ref,sanitizeForFirestore(update),{merge:true});
+    });
+  }
+
   const visibleAssignments=React.useMemo(()=>isLeaderAuthenticated ? assignments :
     assignments.filter(a=>publishedMonths[a.date.slice(0,7)]!==false),[isLeaderAuthenticated,assignments,publishedMonths]);
   return (
@@ -2674,6 +2748,7 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
         providers,
         shiftTypes,
         departments,
+        operations,saveOperation,
         assignments:visibleAssignments,
         cellChanges,
         swapRequests,

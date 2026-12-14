@@ -1,3 +1,4 @@
+import {PJPanel} from '../PJPanel';
 import { getHolidayInfo } from '../../utils/holidaysBR';
 import { brDate, monthKey, times, range } from '../../utils/duty';
 import React, { useState } from 'react';
@@ -189,7 +190,7 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
         swipe.current=null;
       }}>
       
-      {/* 1. TOP AURORAL BANNER & CONTROLS */}
+      <PJPanel/>
       <div className="bg-[#12141A] border border-white/[0.08] rounded-2xl p-4 sm:p-5 shadow-sm relative overflow-hidden">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 relative z-10">
           
@@ -503,7 +504,7 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
             </div>
 
             <div className="flex justify-between text-[11px] text-zinc-400 mt-2">
-              <span>{executedShifts} executados</span>
+              <span>{executedShifts} previstos até hoje</span>
               <span>{remainingShifts} restantes ({executedPercent}%)</span>
             </div>
           </div>

@@ -1,3 +1,5 @@
+import {candidates,unavailable} from '../../utils/operations';
+import {hours,eligible} from '../../utils/duty';
 import React, { useState } from 'react';
 import { useSchedule } from '../../context/ScheduleContext';
 import { Provider } from '../../types';
@@ -20,7 +22,7 @@ export const ShiftSwapModal: React.FC<ShiftSwapModalProps> = ({
     currentMonthIndex,
     assignments,
     providers,
-    requestSwap,
+    requestSwap,operations,shiftSaleOffers,swapRequests,
   } = useSchedule();
 
   // Find all work shifts ('st-t') of this requester in the current month
@@ -28,7 +30,7 @@ export const ShiftSwapModal: React.FC<ShiftSwapModalProps> = ({
     const [y, m] = a.date.split('-').map(Number);
     return (
       a.providerId === requesterProvider.id &&
-      a.shiftTypeId === 'st-t' &&
+      eligible(a,swapRequests) && !shiftSaleOffers.some(o=>o.status==='available' && o.shiftAssignmentId===a.id) &&
       y === currentYear &&
       m === currentMonthIndex + 1
     );
@@ -39,7 +41,9 @@ export const ShiftSwapModal: React.FC<ShiftSwapModalProps> = ({
   );
 
   // Target provider (excluding requester)
-  const otherProviders = providers.filter(p => p.id !== requesterProvider.id);
+  const selected=requesterWorkShifts.find(a=>a.id===selectedShiftId);
+  const suggested=selected?candidates(providers,assignments,Object.values(operations),selected.date,requesterProvider,shiftSaleOffers,swapRequests):[];
+  const otherProviders = providers.filter(p => p.id !== requesterProvider.id && p.status!=='inactive' && !p.excludedScheduleMonths?.includes(selected?.date.slice(0,7)||'') && (!selected||!unavailable(Object.values(operations),p.id,selected.date))).sort((a,b)=>Number(suggested.includes(b))-Number(suggested.includes(a)));
   const [targetProviderId, setTargetProviderId] = useState<string>(
     otherProviders[0]?.id || ''
   );
@@ -49,7 +53,7 @@ export const ShiftSwapModal: React.FC<ShiftSwapModalProps> = ({
     const [y, m] = a.date.split('-').map(Number);
     return (
       a.providerId === targetProviderId &&
-      a.shiftTypeId === 'st-t' &&
+      eligible(a,swapRequests) && !shiftSaleOffers.some(o=>o.status==='available' && o.shiftAssignmentId===a.id) &&
       y === currentYear &&
       m === currentMonthIndex + 1
     );
@@ -70,7 +74,7 @@ export const ShiftSwapModal: React.FC<ShiftSwapModalProps> = ({
       setErrorMsg('Selecione qual dos seus plantões você deseja trocar.');
       return;
     }
-    if (!targetProviderId) {
+    if (!otherProviders.some(p=>p.id===targetProviderId)) {
       setErrorMsg('Selecione com qual colega deseja trocar.');
       return;
     }
@@ -168,14 +172,14 @@ export const ShiftSwapModal: React.FC<ShiftSwapModalProps> = ({
                   </label>
                   <select
                     value={selectedShiftId}
-                    onChange={e => setSelectedShiftId(e.target.value)}
+                    onChange={e => {setSelectedShiftId(e.target.value);setTargetProviderId('');setTargetShiftId('none')}}
                     className="w-full px-3 py-2 bg-[#1A1D24] border border-white/[0.08] rounded-xl text-white text-xs font-medium focus:border-[#00d2d3] focus:outline-none transition-colors"
                   >
                     {requesterWorkShifts.map(s => {
                       const [, , day] = s.date.split('-');
                       return (
                         <option key={s.id} value={s.id} className="bg-[#12141A] text-white">
-                          Dia {day} ({formatFriendlyDate(s.date)}) — Plantão 12h
+                          Dia {day} ({formatFriendlyDate(s.date)}) — Plantão {hours(requesterProvider)}h
                         </option>
                       );
                     })}
@@ -195,9 +199,10 @@ export const ShiftSwapModal: React.FC<ShiftSwapModalProps> = ({
                     }}
                     className="w-full px-3 py-2 bg-[#1A1D24] border border-white/[0.08] rounded-xl text-white text-xs font-medium focus:border-[#00d2d3] focus:outline-none transition-colors"
                   >
+                    <option value="">Selecione um colega</option>
                     {otherProviders.map(p => (
                       <option key={p.id} value={p.id} className="bg-[#12141A] text-white">
-                        {p.name}
+                        {p.name}{suggested.includes(p)?' · sugerido pela escala':''}
                       </option>
                     ))}
                   </select>

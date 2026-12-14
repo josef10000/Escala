@@ -461,7 +461,7 @@ export const MobileScheduleView: React.FC<MobileScheduleViewProps> = ({
                 {isWorkingToday ? (
                   <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#00d2d3]/15 text-[#00d2d3] border border-[#00d2d3]/30 text-xs font-bold">
                     <CheckCircle2 className="w-3.5 h-3.5 text-[#00d2d3]" />
-                    <span>Trabalhando Hoje</span>
+                    <span>Escalado hoje</span>
                   </div>
                 ) : (
                   <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.05] border border-white/[0.08] text-zinc-300 text-xs font-bold">
@@ -659,7 +659,7 @@ export const MobileScheduleView: React.FC<MobileScheduleViewProps> = ({
                           <span className="font-bold text-xs text-white truncate">
                             {isWorking
                               ? isToday
-                                ? 'Plantão Ativo Hoje'
+                                ? 'Plantão previsto hoje'
                                 : 'Plantão (12h)'
                               : isResting
                               ? 'Dia de Descanso'
