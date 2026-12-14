@@ -1,3 +1,4 @@
+import { brDate, eligible, monthKey, range } from '../../utils/duty';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSchedule } from '../../context/ScheduleContext';
 import {
@@ -32,7 +33,7 @@ export const ShiftSaleModal: React.FC<ShiftSaleModalProps> = ({
 }) => {
   const {
     providers,
-    assignments,
+    assignments, currentMonthIndex, currentYear, swapRequests, isLeaderAuthenticated,
     activeProviderId,
     authenticatedProviderId,
     role,
@@ -42,7 +43,7 @@ export const ShiftSaleModal: React.FC<ShiftSaleModalProps> = ({
   } = useSchedule();
 
   // Current active provider to sell for
-  const currentProviderId = defaultProviderId || authenticatedProviderId || activeProviderId || providers[0]?.id || '';
+  const currentProviderId = isLeaderAuthenticated ? defaultProviderId || activeProviderId || providers[0]?.id || '' : authenticatedProviderId || '';
   const [selectedProviderId, setSelectedProviderId] = useState<string>(currentProviderId);
   const [selectedDate, setSelectedDate] = useState<string>(defaultDate || '');
   const [price, setPrice] = useState<number>(150);
@@ -54,7 +55,7 @@ export const ShiftSaleModal: React.FC<ShiftSaleModalProps> = ({
   const [errorMessage, setErrorMessage] = useState<string>('');
 
   const provider = useMemo(() => {
-    return providers.find(p => p.id === selectedProviderId) || providers[0];
+    return providers.find(p => p.id === selectedProviderId);
   }, [providers, selectedProviderId]);
 
   // Provider's scheduled shifts that are eligible to sell
@@ -68,32 +69,19 @@ export const ShiftSaleModal: React.FC<ShiftSaleModalProps> = ({
     );
 
     return assignments
-      .filter(a => a.providerId === provider.id && a.date && a.date.startsWith('2026-10-'))
+      .filter(a => a.providerId === provider.id && eligible(a, swapRequests) && a.date.startsWith(monthKey(currentYear,currentMonthIndex)))
       .filter(a => !listedDates.has(a.date))
       .sort((a, b) => a.date.localeCompare(b.date));
-  }, [assignments, provider, shiftSaleOffers]);
+  }, [assignments, provider, shiftSaleOffers, currentMonthIndex, currentYear, swapRequests]);
 
-  useEffect(() => {
-    if (isOpen) {
-      const pid = defaultProviderId || authenticatedProviderId || activeProviderId || providers[0]?.id || '';
-      setSelectedProviderId(pid);
-      const prov = providers.find(p => p.id === pid);
-      if (prov) {
-        setWhatsapp(prov.whatsapp || prov.phone?.replace(/\D/g, '') || '');
-      }
-
-      if (defaultDate) {
-        setSelectedDate(defaultDate);
-      } else if (eligibleShifts.length > 0) {
-        setSelectedDate(eligibleShifts[0].date);
-      }
-      setPrice(150);
-      setNote('Plantão diurno 12h (07h às 19h). Repasso integral da diária PJ.');
-      setSuccessMessage('');
-      setErrorMessage('');
-      setIsSubmitting(false);
-    }
-  }, [isOpen, defaultDate, defaultProviderId, authenticatedProviderId, activeProviderId, providers, eligibleShifts]);
+  useEffect(()=>{
+    if(!isOpen) return;
+    setWhatsapp(provider?.whatsapp || provider?.phone?.replace(/\D/g,'') || '');
+    setSelectedDate(defaultDate||'');
+  },[isOpen,selectedProviderId,defaultDate]);
+  useEffect(()=>{
+    setSelectedDate(current=>eligibleShifts.some(a=>a.date===current) ? current : eligibleShifts[0]?.date || '');
+  },[eligibleShifts]);
 
   if (!isOpen) return null;
 
@@ -101,7 +89,7 @@ export const ShiftSaleModal: React.FC<ShiftSaleModalProps> = ({
     e.preventDefault();
     setErrorMessage('');
 
-    if (!selectedDate) {
+    if (!eligibleShifts.some(a=>a.date===selectedDate)) {
       setErrorMessage('Selecione o dia do plantão que deseja colocar à venda.');
       return;
     }
@@ -124,7 +112,7 @@ export const ShiftSaleModal: React.FC<ShiftSaleModalProps> = ({
       const asg = assignments.find(a => a.providerId === selectedProviderId && a.date === selectedDate);
       const shiftAssignmentId = asg ? asg.id : `asg-${selectedProviderId}-${selectedDate}`;
 
-      const offerId = createShiftSaleOffer({
+      const offerId = await createShiftSaleOffer({
         shiftAssignmentId,
         providerId: selectedProviderId,
         date: selectedDate,
@@ -133,6 +121,7 @@ export const ShiftSaleModal: React.FC<ShiftSaleModalProps> = ({
         sellerWhatsapp: cleanWhatsapp,
       });
 
+      if (!offerId) throw new Error("Plantão não disponível para venda.");
       if (saveWhatsappToProfile && selectedProviderId) {
         await updateProviderWhatsapp(selectedProviderId, cleanWhatsapp);
       }
@@ -234,7 +223,7 @@ export const ShiftSaleModal: React.FC<ShiftSaleModalProps> = ({
             </label>
             {eligibleShifts.length === 0 ? (
               <div className="p-3.5 rounded-xl bg-neutral-900/60 border border-neutral-800 text-neutral-400 text-xs">
-                Nenhum plantão ativo elegível encontrado para este prestador em Outubro de 2026.
+                Nenhum plantão ativo elegível encontrado para este prestador no mês selecionado.
               </div>
             ) : (
               <select
@@ -247,7 +236,7 @@ export const ShiftSaleModal: React.FC<ShiftSaleModalProps> = ({
                   const dayNum = s.date.split('-')[2];
                   return (
                     <option key={s.id} value={s.date}>
-                      Dia {dayNum}/10/2026 • Plantão 12h Diurno (07h às 19h)
+                      {brDate(s.date)} • {range(provider)}
                     </option>
                   );
                 })}
@@ -341,7 +330,7 @@ export const ShiftSaleModal: React.FC<ShiftSaleModalProps> = ({
               rows={2}
               value={note}
               onChange={e => setNote(e.target.value)}
-              placeholder="Ex: Plantão diurno UTI Geral 12h. Repasso o valor integral acordado."
+              placeholder="Informações adicionais para quem assumir o plantão"
               className="w-full bg-[#161922] border border-white/[0.08] rounded-xl px-3.5 py-2 text-white text-xs focus:outline-none focus:border-amber-500/50 resize-none"
             />
           </div>
@@ -370,7 +359,7 @@ export const ShiftSaleModal: React.FC<ShiftSaleModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || !selectedDate || !price}
+              disabled={isSubmitting || !selectedDate || price < 0}
               className="px-5 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black shadow-lg shadow-amber-500/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
               <Coins className="w-4 h-4" />

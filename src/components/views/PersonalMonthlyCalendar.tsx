@@ -1,3 +1,5 @@
+import { getHolidayInfo } from '../../utils/holidaysBR';
+import { brDate, monthKey, times, range } from '../../utils/duty';
 import React, { useState } from 'react';
 import { useSchedule } from '../../context/ScheduleContext';
 import { getMonthDaysArray, MONTH_NAMES_PT, DAYS_SHORT_PT } from '../../utils/dateUtils';
@@ -50,10 +52,11 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
     providers,
     setActiveProviderId,
     lastUpdatedAt,
-    swapRequests,
+    shiftSaleOffers, publishedMonths, isLeaderAuthenticated,
   } = useSchedule();
 
   const [isSwapModalOpen, setIsSwapModalOpen] = useState(false);
+  const swipe=React.useRef<{x:number;y:number}|null>(null);
   const [viewStyle, setViewStyle] = useState<'grid' | 'list'>('grid');
 
   const days = getMonthDaysArray(currentYear, currentMonthIndex);
@@ -71,14 +74,14 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
   };
 
   const workDaysCount = providerShifts.filter(s => s.shiftTypeId === 'st-t').length;
-  const restDaysCount = Math.max(0, days.length - workDaysCount);
+  const restDaysCount = providerShifts.filter(s=>s.shiftTypeId==='st-d').length;
   const hoDaysCount = providerShifts.filter(s => s.shiftTypeId === 'st-t' && s.workModality === 'home_office').length;
   const presencialDaysCount = Math.max(0, workDaysCount - hoDaysCount);
   const hoursPerShift = provider.regime === '5x2' ? 8 : 12;
   const totalHoursWorked = workDaysCount * hoursPerShift;
 
   // Real target monthly hours based on regime or assigned shifts
-  const targetMonthlyHours = provider.regime === '5x2' ? 160 : Math.max(totalHoursWorked, 156);
+  const targetMonthlyHours = provider.maxMonthlyHours || 0;
   const progressPercent = targetMonthlyHours > 0 ? Math.min(100, Math.round((totalHoursWorked / targetMonthlyHours) * 100)) : 0;
   // Circumference = 2 * PI * 15 ≈ 94.2
   const circleDashOffset = 94.2 - (94.2 * progressPercent) / 100;
@@ -125,29 +128,37 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
     const diffDays = Math.round((Date.UTC(currentYear, currentMonthIndex, nextDayNum) - Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())) / 86400000);
     const dayLabel = diffDays === 0 ? 'Hoje' : diffDays === 1 ? 'Amanhã' : `Em ${diffDays} dias`;
     nextShiftTitle = `${dayLabel}, ${d}/${String(currentMonthIndex + 1).padStart(2, '0')}`;
-    nextShiftSubtitle = `${provider.entryTime || '07:00'} às ${provider.exitTime || '19:00'} • ${nextShift.workModality === 'home_office' ? 'Remoto / Telemedicina' : 'Setor Presencial'}`;
+    nextShiftSubtitle = `${provider.entryTime || '07:00'} às ${provider.exitTime || '19:00'} • ${nextShift.workModality === 'home_office' ? 'Remoto' : 'Setor Presencial'}`;
   }
 
+  const [start,end]=times(provider);
+  const sold=shiftSaleOffers.filter(o=>o.status==='sold' && o.date.startsWith(monthKey(currentYear,currentMonthIndex)));
+  const outgoing=sold.filter(o=>o.providerId===provider.id);
+  const incoming=sold.filter(o=>o.buyerProviderId===provider.id);
+  const balance=incoming.reduce((n,o)=>n+o.price,0)-outgoing.reduce((n,o)=>n+o.price,0);
+  const nextRest=providerShifts.filter(a=>a.shiftTypeId==='st-d' && a.date>todayDateStr).sort((a,b)=>a.date.localeCompare(b.date))[0];
+  const label=(a?:typeof providerShifts[number])=>!a?'Sem escala':a.shiftTypeId==='st-d'?'Folga':a.shiftTypeId==='st-t'?a.workModality==='home_office'?'Home office':'Trabalho':'Outro';
   // Handle iCal export
   const handleSyncICal = () => {
     const icsContent = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
-      'PRODID:-//EscalaPro//Escala Médica//PT',
+      'PRODID:-//EscalaPro//Escala//PT',
       ...providerShifts.filter(s => s.shiftTypeId === 'st-t').map(s => {
         const cleanDate = s.date.replace(/-/g, '');
         return [
           'BEGIN:VEVENT',
-          `DTSTART:${cleanDate}T070000`,
-          `DTEND:${cleanDate}T190000`,
-          `SUMMARY:Plantão Hospitalar - ${provider.name}`,
-          'DESCRIPTION:Plantão diurno 12h regulamentado EscalaPro',
+          `UID:${s.id}@ominihub.hubsymples.com.br`,
+          `DTSTAMP:${new Date().toISOString().replace(/[-:]/g,'').slice(0,15)}Z`,
+          `DTSTART;TZID=America/Sao_Paulo:${cleanDate}T${start.replace(':','')}00`,
+          `DTEND;TZID=America/Sao_Paulo:${end<=start ? new Date(Date.parse(s.date)+86400000).toISOString().slice(0,10).replace(/-/g,'') : cleanDate}T${end.replace(':','')}00`,
+          `SUMMARY:Plantão - ${provider.name.replace(/[\r\n,;]/g,' ')}`,
           'STATUS:CONFIRMED',
           'END:VEVENT'
-        ].join('\n');
+        ].join('\r\n');
       }),
       'END:VCALENDAR'
-    ].join('\n');
+    ].join('\r\n');
 
     const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
     const link = document.createElement('a');
@@ -158,8 +169,25 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
     document.body.removeChild(link);
   };
 
+  if(!isLeaderAuthenticated && publishedMonths[monthKey(currentYear,currentMonthIndex)]===false)
+    return <div className="flex items-center gap-4 text-sm text-zinc-300">
+      <button onClick={goToPreviousMonth}>Anterior</button>
+      {monthName} {currentYear} · Escala em rascunho
+      <button onClick={goToNextMonth}>Próximo</button>
+    </div>;
+
   return (
-    <div className="space-y-4 max-w-7xl mx-auto animate-in fade-in duration-200">
+    <div className="space-y-4 max-w-7xl mx-auto animate-in fade-in duration-200"
+      onTouchStart={e=>{
+        const t=e.touches[0];
+        swipe.current=e.touches.length===1 && !(e.target as Element).closest('button,input,select,textarea,.fixed')?{x:t.clientX,y:t.clientY}:null;
+      }}
+      onTouchEnd={e=>{
+        if(!swipe.current) return;
+        const t=e.changedTouches[0], dx=t.clientX-swipe.current.x;
+        if(Math.abs(dx)>90 && Math.abs(t.clientY-swipe.current.y)<40) dx<0?goToNextMonth():goToPreviousMonth();
+        swipe.current=null;
+      }}>
       
       {/* 1. TOP AURORAL BANNER & CONTROLS */}
       <div className="bg-[#12141A] border border-white/[0.08] rounded-2xl p-4 sm:p-5 shadow-sm relative overflow-hidden">
@@ -170,11 +198,11 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
             <div className="flex items-center gap-2 text-[11px] font-bold text-zinc-400 tracking-wider uppercase">
               <span>ESCALA {provider.regime || '12x36'}</span>
               <span className="text-zinc-600">•</span>
-              <span>SETOR CLÍNICO</span>
+              <span>{provider.role}</span>
               <span className="text-zinc-600">•</span>
               <span className="text-[#00d2d3] flex items-center gap-1.5 font-semibold">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#00d2d3] shadow-[0_0_6px_#00d2d3]" />
-                Sincronizado há 4 min
+                {lastUpdatedAt ? 'Atualização '+new Date(lastUpdatedAt).toLocaleString('pt-BR') : 'Escala local'}
               </span>
             </div>
 
@@ -245,13 +273,13 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
               </button>
             </div>
 
-            {/* Sync iCal */}
+            {/* Exportar iCal */}
             <button
               onClick={handleSyncICal}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-[#1A1D24] hover:bg-[#252830] text-zinc-200 border border-white/[0.08] rounded-xl text-xs font-bold transition-all cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5 text-zinc-400" />
-              <span>Sync iCal</span>
+              <span>Exportar iCal</span>
             </button>
 
             {/* Vender Plantão */}
@@ -284,32 +312,46 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
 
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1A1D24] border border-white/[0.06]">
             <span className="w-2 h-2 rounded-full bg-[#00d2d3]" />
-            <span className="text-xs font-medium">Trabalha (T) <span className="text-zinc-500">07h00 - 19h00</span></span>
+            <span className="text-xs font-medium">Trabalha (T) <span className="text-zinc-500">{range(provider)}</span></span>
           </div>
 
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1A1D24] border border-white/[0.06]">
             <span className="w-2 h-2 rounded-full bg-zinc-500" />
-            <span className="text-xs font-medium">Descanso (D) <span className="text-zinc-500">Folga 36h</span></span>
+            <span className="text-xs font-medium">Descanso (D) <span className="text-zinc-500">Folga</span></span>
           </div>
 
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1A1D24] border border-white/[0.06]">
             <span className="w-2 h-2 rounded-full bg-[#a855f7]" />
-            <span className="text-xs font-medium">Home Office / Telemedicina (HO)</span>
+            <span className="text-xs font-medium">Home Office (HO)</span>
           </div>
 
           <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1A1D24] border border-white/[0.06]">
             <span className="w-2 h-2 rounded-full bg-slate-400" />
-            <span className="text-xs font-medium">Sobreaviso (S)</span>
+            <span className="text-xs font-medium">Sem escala (–)</span>
           </div>
         </div>
 
         <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
           <CheckCircle2 className="w-3.5 h-3.5 text-[#00d2d3]" />
-          <span>Conforme escala da Coordenação UTI Adulto | ID: ESC-2026-10-UTI</span>
+          <span>{days.filter(d=>!getShiftForDate(d.dateStr)).length} dias sem escala</span>
         </div>
       </div>
 
-      {/* 3. 7-COLUMN CALENDAR GRID */}
+      <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-zinc-300">
+        {isCurrentViewingMonth && <strong className="text-cyan-300">Hoje · {label(getShiftForDate(todayDateStr))}</strong>}
+        <span>Repassados · {outgoing.length}</span><span>Assumidos · {incoming.length}</span>
+        <span>Saldo previsto · {balance.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}</span>
+      </div>
+      {viewStyle==='list' ? <ul className="divide-y divide-white/10 text-sm">
+        {days.map(d=>{
+          const a=getShiftForDate(d.dateStr);
+          return <li key={d.dateStr} className="flex flex-wrap gap-3 py-3 text-zinc-300">
+            <strong>{brDate(d.dateStr)} · {DAYS_SHORT_PT[d.dayOfWeek]}</strong>
+            <span>{label(a)}</span>{a?.shiftTypeId==='st-t' && <span className="ml-auto text-cyan-300">{range(provider)}</span>}
+            {a?.notes && <p className="w-full break-words">{a.notes}</p>}
+          </li>;
+        })}
+      </ul> : (
       <div className="bg-[#12141A] border border-white/[0.08] rounded-2xl shadow-sm overflow-hidden">
         {/* Days of week header */}
         <div className="grid grid-cols-7 border-b border-white/[0.08] bg-[#161820] text-center text-[11px] font-bold uppercase tracking-wider">
@@ -345,7 +387,7 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
           {days.map(d => {
             const shift = getShiftForDate(d.dateStr);
             const isToday = isCurrentViewingMonth && d.dayNumber === todayDayNumber;
-            const isHoliday = currentMonthIndex === 9 && d.dayNumber === 12;
+            const isHoliday = getHolidayInfo(d.dateStr).isHoliday;
             const isWeekend = d.dayOfWeek === 0 || d.dayOfWeek === 6;
 
             const isWork = shift?.shiftTypeId === 'st-t';
@@ -378,7 +420,7 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
 
                   {isWork && (
                     <span className="hidden lg:inline text-[10px] font-bold text-zinc-400 bg-[#1A1D24] px-1.5 py-0.5 rounded border border-white/[0.06]">
-                      {isHomeOffice ? 'HO' : '12h'}
+                      {isHomeOffice ? 'HO' : hoursPerShift+'h'}
                     </span>
                   )}
                   {isToday && (
@@ -388,63 +430,18 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
                   )}
                 </div>
 
-                {/* Bottom Row / Shift Content */}
-                <div className="space-y-1">
-                  {isWork ? (
-                    isHomeOffice ? (
-                      /* Home Office Telemedicina */
-                      <div className="space-y-0.5">
-                        <div className="bg-[#571bc1] text-[#f3e8ff] px-2 py-1 rounded-md text-[10px] font-black flex items-center justify-between shadow-xs">
-                          <span className="lg:hidden">HO</span><span className="hidden lg:inline">TELEMEDICINA</span>
-                          <span className="hidden lg:inline text-[9px] opacity-90">08h-18h</span>
-                        </div>
-                        <div className="hidden lg:block text-[10px] text-zinc-400 truncate pl-0.5">
-                          Triagem Regulada Remota
-                        </div>
-                      </div>
-                    ) : (
-                      /* Presencial Trabalha */
-                      <div className="space-y-0.5">
-                        <div className="bg-[#00d2d3]/15 text-[#00d2d3] border border-[#00d2d3]/30 px-2 py-1 rounded-md text-[10px] font-black flex items-center justify-between shadow-xs">
-                          <span className="lg:hidden">T</span><span className="hidden lg:inline">TRABALHA</span>
-                          <span className="hidden lg:inline text-[9px] font-bold opacity-90">07h-19h</span>
-                        </div>
-                        <div className="hidden lg:block text-[10px] text-zinc-400 truncate pl-0.5">
-                          {d.dayNumber === 5 ? 'UTI Geral • Leitos 01-10' :
-                           d.dayNumber === 7 ? 'UTI Geral • Plantão Diurno' :
-                           d.dayNumber === 13 ? 'UTI Geral • Posto A' :
-                           d.dayNumber === 17 ? 'UTI Geral • Fim de Semana' :
-                           d.dayNumber === 31 ? 'Fechamento do Mês' : 'UTI Geral • Plantão Diurno'}
-                        </div>
-                      </div>
-                    )
-                  ) : (
-                    /* Resting / Folga */
-                    <div className="space-y-0.5 pl-0.5">
-                      <div className="text-[11px] font-semibold text-zinc-500 flex items-center gap-1.5">
-                        <span className="sm:hidden">D</span><span className="hidden sm:inline">FOLGA</span>
-                        <span className="hidden lg:inline text-[10px] text-zinc-600 font-normal">
-                          {isHoliday ? 'N. S. Aparecida' :
-                           isWeekend ? 'Fim de sem.' :
-                           d.dayNumber === 6 ? 'Intervalo Legal 36h' :
-                           isToday ? 'Intervalo Atual' : 'Descanso'}
-                        </span>
-                      </div>
-                      {isToday && nextShift && (
-                        <div className="hidden lg:block text-[10px] text-[#00d2d3] font-bold">
-                          Próximo: {nextShiftTitle}
-                        </div>
-                      )}
-                    </div>
-                  )}
+                <div className={`rounded-md p-1 text-center text-xs font-semibold ${isWork ? isHomeOffice ? 'bg-purple-500/15 text-purple-300' : 'bg-cyan-500/10 text-cyan-300' : 'text-zinc-400'}`}>
+                  <span className="sm:hidden">{isWork ? isHomeOffice?'HO':'T' : shift?.shiftTypeId==='st-d'?'D':'–'}</span>
+                  <span className="hidden sm:block">{label(shift)}</span>
+                  {isWork && <span className="hidden lg:block text-[10px]">{range(provider)}</span>}
                 </div>
-
               </div>
             );
           })}
         </div>
       </div>
 
+      )}
       {/* 4. FOUR SUMMARY BENTO CARDS */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         
@@ -461,7 +458,7 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
                 {totalHoursWorked}<span className="text-base font-normal text-zinc-400">h</span>
               </div>
               <div className="text-xs text-zinc-400 mt-0.5">
-                {progressPercent}% da meta contratual de {targetMonthlyHours}h cumprida
+                {targetMonthlyHours ? `Limite mensal de ${targetMonthlyHours}h` : 'Limite não cadastrado'}
               </div>
             </div>
 
@@ -525,7 +522,7 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
             </div>
             <div className="text-xs text-zinc-400 mt-1 flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-[#00d2d3]" />
-              <span>Contrato PJ • Interjornada 36h auditada</span>
+              <span>{nextRest ? 'Próxima folga em '+brDate(nextRest.date) : 'Sem outra folga neste mês'}</span>
             </div>
           </div>
         </div>

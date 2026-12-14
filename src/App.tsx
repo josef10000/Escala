@@ -365,7 +365,7 @@ function ScheduleAppContent() {
 
           {/* Shared schedule views support signed-in users on mobile, tablet and desktop. */}
           <div className={`${isUnifiedSchedule ? 'flex' : 'hidden md:flex'} flex-col flex-1`}>
-            <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-28 xl:pt-20 pb-10 space-y-4">
+            <main className="flex-1 max-w-[1680px] w-full mx-auto px-4 sm:px-6 pt-28 xl:pt-20 pb-10 space-y-4">
               <ScheduleSyncNotice />
               {viewMode !== 'escala' && viewSwitcher}
               <Suspense fallback={<ModuleLoadingFallback />}>

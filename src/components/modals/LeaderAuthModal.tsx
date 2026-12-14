@@ -73,7 +73,19 @@ export const LeaderAuthModal: React.FC<LeaderAuthModalProps> = ({ isOpen, onClos
       return;
     }
 
-    // Register or promote Leader profile and PIN directly
+    try {
+      const {auth}=await import('../../lib/firebase');
+      const {signInWithPopup,GoogleAuthProvider,signOut}=await import('firebase/auth');
+      const {user}=await signInWithPopup(auth,new GoogleAuthProvider());
+      if(!user.emailVerified || user.email!=='jfs10219@hotmail.com'){
+        await signOut(auth);
+        setErrorMsg('Conta sem autorização para cadastrar gestores.');
+        return;
+      }
+    } catch {
+      setErrorMsg('Não foi possível verificar a conta administrativa no Firebase.');
+      return;
+    }
     const success = await registerLeader(cleanName, cleanPin);
 
     if (success) {
@@ -401,7 +413,7 @@ export const LeaderAuthModal: React.FC<LeaderAuthModalProps> = ({ isOpen, onClos
                     className="w-full py-2.5 text-xs font-bold text-[#003731] bg-[#00d2d3] hover:bg-[#57f1db] rounded-xl shadow-sm shadow-[#00d2d3]/20 transition-all cursor-pointer flex items-center justify-center gap-2"
                   >
                     <UserPlus className="w-4 h-4 text-[#003731]" />
-                    <span>Cadastrar PIN e Entrar como Gestor</span>
+                    <span>Validar administrador com Google e cadastrar PIN</span>
                   </button>
                 </div>
               </form>

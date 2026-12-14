@@ -1,3 +1,6 @@
+import { ScheduleInsights } from '../ScheduleInsights';
+import { monthKey, eligible } from '../../utils/duty';
+import { journal } from '../../lib/journal';
 import { useScheduleCellChangeTooltip } from '../ScheduleCellChangeTooltip';
 import { scheduleCellKey, describeScheduleChange } from '../../utils/scheduleCellChanges';
 import { getMonthlyScheduleProviders } from '../../utils/providerVisibility';
@@ -90,7 +93,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
     activeRegime,
     setActiveRegime,
     filters,
-    setFilters,
+    setFilters, publishedMonths, undoEdit,
   } = useSchedule();
   const changeTooltip = useScheduleCellChangeTooltip();
 
@@ -138,8 +141,19 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
   const [newExit, setNewExit] = useState('19h00');
 
   // Row density: 'spacious' (Amplo) or 'compact' (Compacto)
-  const [rowDensity, setRowDensity] = useState<'spacious' | 'compact'>('spacious');
+  const [rowDensity, setRowDensity] = useState<'spacious' | 'compact'>(()=>localStorage.getItem('escala.density')==='compact'?'compact':'spacious');
+  useEffect(()=>localStorage.setItem('escala.density',rowDensity),[rowDensity]);
+  const locked=publishedMonths['closed-'+monthKey(currentYear,currentMonthIndex)];
+  const touch=useRef<number|null>(null);
+  const cancelTouch=()=>{if(touch.current!==null) window.clearTimeout(touch.current);};
+  useEffect(()=>cancelTouch,[]);
+  const cells=React.useMemo(()=>{
+    const index=new Map<string,typeof assignments[number]>();
+    for(const a of assignments) if(a.providerId) index.set(scheduleCellKey(a.providerId,a.date),a);
+    return index;
+  },[assignments]);
 
+  const sales=React.useMemo(()=>new Map(shiftSaleOffers.filter(o=>o.status==='available').map(o=>[o.shiftAssignmentId,o])),[shiftSaleOffers]);
   const getInitials = (name: string) => {
     const parts = name.trim().split(/\s+/);
     if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
@@ -151,7 +165,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
 
   const displayedProviders = regimeProviders.filter(prov => {
     if (filters.providerId !== 'all' && prov.id !== filters.providerId) return false;
-    if (filters.teamGroup && filters.teamGroup !== 'all' && (prov.teamGroup || 'turma_a') !== filters.teamGroup) return false;
+    if (activeRegime==='12x36' && filters.teamGroup && filters.teamGroup !== 'all' && (prov.teamGroup || 'turma_a') !== filters.teamGroup) return false;
     if (filters.searchQuery) {
       const q = filters.searchQuery.toLowerCase();
       return prov.name.toLowerCase().includes(q) || prov.role.toLowerCase().includes(q);
@@ -187,10 +201,9 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
   const todayDayNumber = isCurrentViewingMonth ? today.getDate() : 1;
   const todayDateStr = `${currentYear}-${String(currentMonthIndex + 1).padStart(2, '0')}-${String(todayDayNumber).padStart(2, '0')}`;
 
-  const todayWorkersCount = assignments.filter(
-    a => a.date === todayDateStr && a.shiftTypeId === 'st-t' && regimeProviders.some(p => p.id === a.providerId)
-  ).length;
-  const todayOffCount = Math.max(0, regimeProviders.length - todayWorkersCount);
+  const workersOn=(date:string)=>regimeProviders.filter(p=>cells.get(scheduleCellKey(p.id,date))?.shiftTypeId==='st-t').length;
+  const todayWorkersCount=workersOn(todayDateStr);
+  const todayOffCount = regimeProviders.filter(p=>cells.get(scheduleCellKey(p.id,todayDateStr))?.shiftTypeId==='st-d').length;
 
   // Average shifts per provider
   const totalTAssignments = assignments.filter(a => {
@@ -230,13 +243,16 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
 
   // Keyboard navigation & hotkeys (T, D, H, Delete, Arrows)
   useEffect(() => {
-    if (role !== 'supervisor') return;
+    if (!isLeaderAuthenticated || locked || role !== 'supervisor') return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) {
         return;
       }
       if (activeCellEdit || isAddingNewRow || editingField) return;
+      if ((e.ctrlKey || e.metaKey) && ['z','y'].includes(e.key.toLowerCase())) {
+        e.preventDefault(); undoEdit(e.key.toLowerCase()==='y'||e.shiftKey); return;
+      }
       if (!selectedCell) return;
 
       const currentProvIdx = displayedProviders.findIndex(p => p.id === selectedCell.providerId);
@@ -322,14 +338,14 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedCell, displayedProviders, days, activeCellEdit, isAddingNewRow, editingField, role]);
+  }, [selectedCell, displayedProviders, days, activeCellEdit, isAddingNewRow, editingField, role, locked, undoEdit]);
 
   const getShiftForProviderAndDate = (providerId: string, dateStr: string) => {
-    return assignments.find(a => a.providerId === providerId && a.date === dateStr);
+    return cells.get(scheduleCellKey(providerId,dateStr));
   };
 
   const handleCellClick = (provider: Provider, dateStr: string) => {
-    if (role !== 'supervisor') return;
+    if (!isLeaderAuthenticated || locked || role !== 'supervisor') return;
 
     const existingShift = getShiftForProviderAndDate(provider.id, dateStr);
 
@@ -351,10 +367,12 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
     }
   };
 
-  const handleOpenCellEditor = (e: React.MouseEvent, provider: Provider, dateStr: string, dayNumber: number) => {
+  const handleOpenCellEditor = (e: React.SyntheticEvent, provider: Provider, dateStr: string, dayNumber: number) => {
     e.preventDefault();
+    if(!isLeaderAuthenticated || locked) return;
     e.stopPropagation();
     const existing = getShiftForProviderAndDate(provider.id, dateStr);
+    if(existing && sales.has(existing.id)) return onOpenMarketplace?.();
     const code = existing ? (existing.shiftTypeId === 'st-d' ? 'D' : 'T') : '-';
     const modality: WorkModality = existing?.workModality || 'presencial';
 
@@ -373,7 +391,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
   };
 
   const handleSaveModal = () => {
-    if (!activeCellEdit) return;
+    if (!activeCellEdit || !isLeaderAuthenticated || locked) return;
     const { providerId, dateStr, shiftId, currentCode } = activeCellEdit;
 
     if (currentCode === '-') {
@@ -403,7 +421,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
   };
 
   const handleSelectCodeInModal = (code: string) => {
-    if (!activeCellEdit) return;
+    if (!activeCellEdit || !isLeaderAuthenticated || locked) return;
     setActiveCellEdit(prev => (prev ? { ...prev, currentCode: code } : null));
   };
 
@@ -437,7 +455,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
   };
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto animate-in fade-in duration-200">
+    <div className="space-y-4 max-w-[1680px] mx-auto animate-in fade-in duration-200">
       
       {/* Title, current status and view selection share one header. */}
       <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
@@ -450,12 +468,12 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                 <span className="mx-2 text-zinc-600">·</span>
                 <span className="text-[#00d2d3]">{todayWorkersCount} em turno</span>
                 <span className="mx-2 text-zinc-600">·</span>
-                {todayOffCount} de folga
+                {todayOffCount} de folga · {regimeProviders.length-todayWorkersCount-todayOffCount} sem escala
               </>
             ) : 'Consulte e organize a escala da equipe'}
           </p>
         </div>
-        {viewSwitcher}
+        <div className="flex flex-wrap items-center gap-3">{viewSwitcher}<ScheduleInsights/></div>
       </header>
 
       {/* One control row scrolls horizontally on smaller screens. The menu stays accessible. */}
@@ -516,7 +534,9 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
         )}
       </section>
 
-      {activeRegime === 'weekend' ? (
+      {!isLeaderAuthenticated && publishedMonths[monthKey(currentYear,currentMonthIndex)]===false ?
+        <p className="p-4 text-sm text-zinc-400">A escala deste mês ainda está em rascunho.</p> :
+      activeRegime === 'weekend' ? (
         <WeekendScheduleView onOpenLeaderAuth={onOpenLeaderAuth} />
       ) : (
         <>
@@ -629,9 +649,9 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
         </div>
 
         {/* Scrollable table container */}
-        <div className="overflow-x-auto">
+        <div className="max-h-[70vh] overflow-auto">
           <table className="w-full text-left border-collapse select-none">
-            <thead>
+            <thead className="sticky top-0 z-30">
               <tr className="border-b border-white/[0.08] text-[11px] font-bold uppercase tracking-wider text-zinc-400 bg-[#161820]">
                 {/* Sticky Collaborator column */}
                 <th className="sticky left-0 z-20 bg-[#161820] py-3 px-3.5 w-[190px] min-w-[190px] max-w-[190px] md:w-auto md:min-w-[210px] md:max-w-none border-r border-white/[0.08]">
@@ -647,11 +667,9 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                 {/* Day headers */}
                 {days.map(d => {
                   const isWeekend = d.dayOfWeek === 0 || d.dayOfWeek === 6;
-                  const isDayToday = d.dayNumber === todayDayNumber;
+                  const isDayToday = isCurrentViewingMonth && d.dayNumber === todayDayNumber;
                   const weekDayName = DAYS_SHORT_PT[d.dayOfWeek] || '';
-                  const dayWorkersCount = assignments.filter(
-                    a => a.date === d.dateStr && a.shiftTypeId === 'st-t' && regimeProviders.some(p => p.id === a.providerId)
-                  ).length;
+                  const dayWorkersCount=workersOn(d.dateStr);
 
                   return (
                     <th
@@ -710,7 +728,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                     className={`transition-colors hover:bg-white/[0.02] ${isSelected ? 'bg-white/[0.015]' : ''}`}
                   >
                     {/* Sticky Collaborator Name & Initials */}
-                    <td className={`sticky left-0 z-10 bg-[#12141A] w-[190px] min-w-[190px] max-w-[190px] md:w-auto md:min-w-[210px] md:max-w-none border-r border-white/[0.08] ${rowDensity === 'compact' ? 'py-1 px-2' : 'py-2.5 px-3'}`}>
+                    <td className={`sticky left-0 z-10 ${isSelf?'bg-[#10282c]':'bg-[#12141A]'} w-[190px] min-w-[190px] max-w-[190px] md:w-auto md:min-w-[210px] md:max-w-none border-r border-white/[0.08] ${rowDensity === 'compact' ? 'py-1 px-2' : 'py-2.5 px-3'}`}>
                       <div className="flex items-center gap-2">
                         <div className={`rounded-xl bg-[#1A1D24] border border-white/[0.08] hidden md:flex items-center justify-center font-bold text-white shrink-0 ${rowDensity === 'compact' ? 'w-6 h-6 text-[10px]' : 'w-8 h-8 text-xs'}`}>
                           {getInitials(provider.name)}
@@ -793,11 +811,9 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                     {days.map(d => {
                       const shift = getShiftForProviderAndDate(provider.id, d.dateStr);
                       const cellChange = cellChanges[scheduleCellKey(provider.id, d.dateStr)];
-                      const isDayToday = d.dayNumber === todayDayNumber;
+                      const isDayToday = isCurrentViewingMonth && d.dayNumber === todayDayNumber;
                       const isCellSelected = selectedCell?.providerId === provider.id && selectedCell?.dayNumber === d.dayNumber;
-                      const saleOffer = shiftSaleOffers.find(
-                        o => o.providerId === provider.id && o.date === d.dateStr && o.status === 'available'
-                      );
+                      const saleOffer=shift && sales.has(shift.id) && eligible(shift,swapRequests) ? sales.get(shift.id) : undefined;
 
                       let code = '-';
                       let chipStyle = 'text-zinc-600';
@@ -811,7 +827,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                           chipStyle = 'bg-gradient-to-b from-[#7026e8] to-[#4514a1] text-white font-bold border-t border-purple-300/40 border-b-2 border-b-[#2a0b69] shadow-[0_3px_8px_rgba(112,38,232,0.4)] active:translate-y-[1px]';
                         } else {
                           code = 'T';
-                          chipStyle = 'bg-gradient-to-b from-[#00f2f3] to-[#00a6a7] text-[#002723] font-black border-t border-white/60 border-b-2 border-b-[#005e5d] shadow-[0_3px_8px_rgba(0,210,211,0.4)] active:translate-y-[1px]';
+                          chipStyle = 'bg-gradient-to-b from-[#00f2f3] to-[#00a6a7] text-[#002723] font-black border-t border-white/60 border-b-2 border-b-[#005e5d] shadow-[0_3px_8px_rgba(0,210,211,0.14)] active:translate-y-[1px]';
                         }
                       }
 
@@ -830,6 +846,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                           onFocus={event => changeTooltip.show(cellChange, event.currentTarget)}
                           onBlur={changeTooltip.hide}
                           onClick={() => {
+                            if(activeCellEdit) return;
                             changeTooltip.hide();
                             setSelectedCell({ providerId: provider.id, dayNumber: d.dayNumber });
                             if (saleOffer && onOpenMarketplace) {
@@ -838,6 +855,12 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                               handleCellClick(provider, d.dateStr);
                             }
                           }}
+                          onTouchStart={e=>{
+                            if(!isLeaderAuthenticated || locked) return;
+                            cancelTouch();
+                            touch.current=window.setTimeout(()=>handleOpenCellEditor(e,provider,d.dateStr,d.dayNumber),550);
+                          }}
+                          onTouchEnd={cancelTouch} onTouchMove={cancelTouch} onTouchCancel={cancelTouch}
                           onContextMenu={e => handleOpenCellEditor(e, provider, d.dateStr, d.dayNumber)}
                           className={`text-center border-r border-[#1a1c28] cursor-pointer transition-all bg-[#090a10] shadow-[inset_0_2px_4px_rgba(0,0,0,0.85)] ${
                             rowDensity === 'compact' ? 'py-0.5 px-0.5' : 'py-1.5 px-1'
@@ -926,14 +949,14 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
   )}
 
       {/* Cell Editor Modal (Right-click or note edit) */}
-      {activeCellEdit && (
+      {isLeaderAuthenticated && !locked && activeCellEdit && (
         <div
           onClick={() => setActiveCellEdit(null)}
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-100 cursor-pointer"
         >
           <div
             onClick={e => e.stopPropagation()}
-            className="bg-[#12141A] text-zinc-100 rounded-3xl p-5 border border-white/[0.1] shadow-2xl max-w-sm w-full space-y-4 cursor-default"
+            className="bg-[#12141A] text-zinc-100 rounded-3xl p-5 border border-white/[0.1] shadow-2xl max-w-sm w-full space-y-4 max-h-[90vh] overflow-auto cursor-default"
           >
             <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
               <div>
@@ -1045,6 +1068,9 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
               />
             </div>
 
+            <details className="text-xs text-zinc-300"><summary>Histórico local do dia</summary>
+              {Object.entries(journal()).filter(([k])=>k.startsWith(scheduleCellKey(activeCellEdit.providerId,activeCellEdit.dateStr)+'@')).reverse().map(([k,c])=><p className="mt-2 whitespace-pre-line" key={k}>{describeScheduleChange(c)}</p>)}
+            </details>
             <div className="flex justify-end gap-2 pt-2 border-t border-white/[0.08]">
               <button
                 type="button"

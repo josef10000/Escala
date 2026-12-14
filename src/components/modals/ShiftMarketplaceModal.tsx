@@ -1,3 +1,4 @@
+import { brDate, range, eligible } from '../../utils/duty';
 import React, { useState, useMemo } from 'react';
 import { useSchedule } from '../../context/ScheduleContext';
 import { ShiftSaleOffer } from '../../types';
@@ -37,7 +38,7 @@ export const ShiftMarketplaceModal: React.FC<ShiftMarketplaceModalProps> = ({
     authenticatedProviderId,
     activeProviderId,
     role,
-    buyShiftSaleOffer,
+    buyShiftSaleOffer, assignments, swapRequests,
     cancelShiftSaleOffer,
   } = useSchedule();
 
@@ -47,12 +48,12 @@ export const ShiftMarketplaceModal: React.FC<ShiftMarketplaceModalProps> = ({
   const [isProcessing, setIsProcessing] = useState(false);
   const [toastMessage, setToastMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const currentUserId = authenticatedProviderId || activeProviderId;
+  const currentUserId = authenticatedProviderId;
   const currentProvider = providers.find(p => p.id === currentUserId) || providers[0];
 
   const availableOffers = useMemo(() => {
-    return shiftSaleOffers.filter(o => o.status === 'available');
-  }, [shiftSaleOffers]);
+    return shiftSaleOffers.filter(o => o.status === 'available' && assignments.some(a=>a.id===o.shiftAssignmentId && a.date===o.date && a.providerId===o.providerId && eligible(a,swapRequests)));
+  }, [shiftSaleOffers, assignments, swapRequests]);
 
   const myOffers = useMemo(() => {
     return shiftSaleOffers.filter(o => o.providerId === currentUserId);
@@ -82,7 +83,8 @@ export const ShiftMarketplaceModal: React.FC<ShiftMarketplaceModalProps> = ({
   if (!isOpen) return null;
 
   const handleOpenWhatsApp = (offer: ShiftSaleOffer) => {
-    const rawPhone = offer.sellerWhatsapp || providers.find(p => p.id === offer.providerId)?.whatsapp || '11987654321';
+    const rawPhone = offer.sellerWhatsapp || providers.find(p => p.id === offer.providerId)?.whatsapp || '';
+    if (rawPhone.replace(/\D/g,'').length<10) return setToastMessage({type:'error', text:'Vendedor sem WhatsApp cadastrado.'});
     let cleanPhone = rawPhone.replace(/\D/g, '');
     if (!cleanPhone.startsWith('55')) {
       cleanPhone = `55${cleanPhone}`;
@@ -90,7 +92,7 @@ export const ShiftMarketplaceModal: React.FC<ShiftMarketplaceModalProps> = ({
 
     const day = offer.date.split('-')[2];
     const priceFormatted = offer.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
-    const message = `Olá ${offer.providerName.split(' ')[0]}! Vi seu plantão do dia ${day}/10/2026 à venda no EscalaPro (R$ ${priceFormatted}). Tenho interesse em assumir este plantão. Ainda está disponível?`;
+    const message = `Olá ${offer.providerName.split(' ')[0]}! Vi seu plantão do dia ${brDate(offer.date)} à venda no EscalaPro (R$ ${priceFormatted}). Tenho interesse em assumir este plantão. Ainda está disponível?`;
     const url = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`;
     window.open(url, '_blank', 'noopener,noreferrer');
   };
@@ -103,7 +105,7 @@ export const ShiftMarketplaceModal: React.FC<ShiftMarketplaceModalProps> = ({
       if (ok) {
         setToastMessage({
           type: 'success',
-          text: `Plantão do dia ${confirmBuyOffer.date.split('-')[2]}/10/2026 assumido com sucesso! A escala já foi transferida para você.`,
+          text: `Plantão do dia ${brDate(confirmBuyOffer.date)} assumido com sucesso! A escala já foi transferida para você.`,
         });
         setConfirmBuyOffer(null);
         setTimeout(() => setToastMessage(null), 4000);
@@ -114,6 +116,7 @@ export const ShiftMarketplaceModal: React.FC<ShiftMarketplaceModalProps> = ({
         });
       }
     } catch (e: any) {
+      setConfirmBuyOffer(null);
       setToastMessage({
         type: 'error',
         text: e.message || 'Erro ao processar transferência de plantão.',
@@ -123,8 +126,8 @@ export const ShiftMarketplaceModal: React.FC<ShiftMarketplaceModalProps> = ({
     }
   };
 
-  const handleCancelOffer = (offerId: string) => {
-    cancelShiftSaleOffer(offerId);
+  const handleCancelOffer = async (offerId: string) => {
+    if(!await cancelShiftSaleOffer(offerId)) return setToastMessage({type:'error',text:'Não foi possível cancelar. Confira o mural e sua conexão.'});
     setToastMessage({
       type: 'success',
       text: 'Anúncio cancelado com sucesso. O plantão permanece sob sua responsabilidade.',
@@ -305,11 +308,11 @@ export const ShiftMarketplaceModal: React.FC<ShiftMarketplaceModalProps> = ({
                     <div className="flex items-center gap-2.5 flex-wrap">
                       <span className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 font-mono text-xs font-semibold flex items-center gap-1.5">
                         <Calendar className="w-3.5 h-3.5" />
-                        Dia {day}/10/2026
+                        Dia {brDate(offer.date)}
                       </span>
                       <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs flex items-center gap-1.5">
                         <Clock className="w-3.5 h-3.5" />
-                        07h00 às 19h00 (12h Diurno)
+                        {range(seller)}
                       </span>
                       {offer.status === 'sold' && (
                         <span className="px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[10px] font-medium">
@@ -416,7 +419,7 @@ export const ShiftMarketplaceModal: React.FC<ShiftMarketplaceModalProps> = ({
                 <p className="text-xs text-neutral-300 mt-1">
                   Você assumirá a escala do dia{' '}
                   <strong className="text-amber-300">
-                    {confirmBuyOffer.date.split('-')[2]}/10/2026 (07h às 19h)
+                    {brDate(confirmBuyOffer.date)} ({range(providers.find(p=>p.id===confirmBuyOffer.providerId))})
                   </strong>{' '}
                   no lugar de <strong>{confirmBuyOffer.providerName}</strong> pelo valor de{' '}
                   <strong className="text-amber-400 font-mono">

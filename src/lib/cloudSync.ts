@@ -1,3 +1,4 @@
+import {countSync} from './journal';
 import { serializeJson, storedJsonMatches } from '../utils/jsonEquality';
 import { doc, setDoc } from 'firebase/firestore';
 import { db } from './firebase';
@@ -51,12 +52,26 @@ export function sanitizeForFirestore<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-/**
- * Merges operational module fields into `schedule_store/main` in Firestore.
- * Gracefully falls back to localStorage when offline or unauthenticated.
- */
+const outboxKey='escala.operational.pending.v1';
+export function pendingOperations():CloudOperationalFields {
+  try{return JSON.parse(localStorage.getItem(outboxKey)||'{}')||{};}catch{return {};}
+}
+let inFlight=false;
+function storeQueue(fields: CloudOperationalFields){
+  if(Object.keys(fields).length) localStorage.setItem(outboxKey,JSON.stringify(fields));
+  else localStorage.removeItem(outboxKey);
+  window.dispatchEvent(new Event('escala:pending'));
+}
 export async function pushCloudFields(fields: CloudOperationalFields): Promise<boolean> {
-  if (Object.keys(fields).length === 0) return true;
+  if (!Object.keys(fields).length) return true;
+  storeQueue({...pendingOperations(),...fields});
+  return retryOperations();
+}
+export async function retryOperations(): Promise<boolean> {
+  const fields=pendingOperations();
+  if(!Object.keys(fields).length) return true;
+  if(inFlight || !navigator.onLine) return false;
+  inFlight=true;
   try {
     const scheduleDocRef = doc(db, 'schedule_store', 'main');
     const activeLeader =
@@ -70,23 +85,19 @@ export async function pushCloudFields(fields: CloudOperationalFields): Promise<b
       lastUpdatedBy: activeLeader,
     });
 
+    countSync('writes');
     await setDoc(scheduleDocRef, payload, { merge: true });
-    return true;
-  } catch (err: any) {
-    const msg = String(err?.message || err);
-    if (
-      msg.includes('permission-denied') ||
-      msg.includes('Missing or insufficient permissions') ||
-      msg.includes('resource-exhausted') ||
-      msg.includes('Quota') ||
-      msg.includes('quota') ||
-      msg.includes('offline')
-    ) {
-      console.warn('Cloud sync skipped (offline or unauthenticated session); saved locally.');
-      return false;
+    const remaining=pendingOperations();
+    for(const key of Object.keys(fields) as (keyof CloudOperationalFields)[]){
+      if(serializeJson(fields[key])===serializeJson(remaining[key])) delete remaining[key];
     }
-    console.warn('Cloud sync warning:', err);
+    storeQueue(remaining);
+    if(Object.keys(remaining).length) window.setTimeout(retryOperations,500);
+    return true;
+  } catch {
     return false;
+  } finally {
+    inFlight=false;
   }
 }
 
@@ -108,6 +119,7 @@ function updateLocalIfChanged(storageKey: string, incomingValue: unknown): boole
  * without causing echo write loops.
  */
 export function applyIncomingCloudSnapshot(data: Record<string, any>): void {
+  data={...data,...pendingOperations()};
   let regionalChanged = false;
   let evaluationsChanged = false;
   let centralChanged = false;

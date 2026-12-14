@@ -1,3 +1,5 @@
+import { countSync, recordChanges } from '../lib/journal';
+import { transfer, eligible } from '../utils/duty';
 import { jsonValuesEqual, serializeJson } from '../utils/jsonEquality';
 import {
   PENDING_SCHEDULE_KEY,
@@ -126,6 +128,7 @@ interface ScheduleContextType {
   isSavingSchedule: boolean;
   scheduleSyncError: string | null;
   retryScheduleSync: () => void;
+  resolvePending:()=>void;
   lastUpdatedAt: string;
   lastUpdatedBy: string | null;
   providers: Provider[];
@@ -140,6 +143,8 @@ interface ScheduleContextType {
   isPublished: boolean;
   setIsPublished: (published: boolean) => void;
   publishedMonths: Record<string, boolean>;
+  setMonthStatus: (key:string,status:string)=>void;
+  undoEdit: (redo?:boolean)=>void;
   isMonthPublished: (year: number, monthIndex: number) => boolean;
   toggleMonthPublishStatus: (year: number, monthIndex: number) => void;
 
@@ -163,9 +168,9 @@ interface ScheduleContextType {
     price: number;
     note?: string;
     sellerWhatsapp?: string;
-  }) => string;
+  }) => Promise<string>;
   buyShiftSaleOffer: (offerId: string, buyerProviderId: string) => Promise<boolean>;
-  cancelShiftSaleOffer: (offerId: string) => void;
+  cancelShiftSaleOffer: (offerId: string) => Promise<boolean>;
   updateProviderWhatsapp: (providerId: string, whatsapp: string) => Promise<void>;
 
   // Weekend Schedule View
@@ -880,11 +885,13 @@ export const ScheduleProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       scheduleDocRef,
       (docSnap) => {
         setIsSyncing(false);
+        if (!docSnap.metadata.fromCache && !docSnap.metadata.hasPendingWrites) countSync('reads');
         if (docSnap.exists()) {
           pendingScheduleWriteRef.current = readPendingScheduleWrite();
           setPendingScheduleWrite(pendingScheduleWriteRef.current);
           const data: DocumentData = applyPendingScheduleWrite(docSnap.data(), pendingScheduleWriteRef.current);
           if (data.cellChanges && typeof data.cellChanges === 'object') {
+            recordChanges(data.cellChanges);
             cellChangesRef.current = data.cellChanges;
             setCellChanges(data.cellChanges);
             localStorage.setItem(STORAGE_KEYS.CELL_CHANGES, JSON.stringify(data.cellChanges));
@@ -1121,7 +1128,14 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
           ? collectWeekendChanges(weekendAssignments, updates.weekendAssignments, nowStr, activeLeader)
           : {}),
       };
+      if(Object.keys(changes).some(k=>publishedMonths['closed-'+k.split(':').pop()?.slice(0,7)])){
+        setAssignments(assignments);
+        setWeekendAssignments(weekendAssignments);
+        alert('Mês fechado. Reabra com justificativa antes de editar.');
+        return false;
+      }
       if (Object.keys(changes).length > 0) {
+        recordChanges(changes);
         cellChangesRef.current = { ...cellChangesRef.current, ...changes };
         setCellChanges(cellChangesRef.current);
         localStorage.setItem(STORAGE_KEYS.CELL_CHANGES, JSON.stringify(cellChangesRef.current));
@@ -1156,6 +1170,7 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
         }
         return flushPendingScheduleWrites();
       }
+      countSync("writes");
       await setDoc(scheduleDocRef, payload, { merge: true });
       return true;
     } catch (e: any) {
@@ -1187,7 +1202,28 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
       const ref = doc(db, 'schedule_store', 'main');
       await runTransaction(db, async transaction => {
         const snapshot = await transaction.get(ref);
-        const payload = pendingSchedulePayload(snapshot.data() || {}, pending);
+        countSync('reads');
+        const remote=snapshot.data() || {};
+        for(const [key,change] of Object.entries(pending.fields.cellChanges||{})){
+          if(remote.publishedMonths?.['closed-'+key.split(':').pop()?.slice(0,7)]) throw new Error('Mês fechado');
+          const latest=remote.cellChanges?.[key];
+          if(latest && latest.changedAt>change.changedAt && latest.after!==change.after)
+            throw new Error('Conflito remoto');
+        }
+        const payload = pendingSchedulePayload(remote, pending);
+        const touched=new Set(Object.keys(pending.fields.cellChanges||{}));
+        const seen=new Set<string>();
+        for(const a of payload.assignments||[]){
+          const k=a.providerId+':'+a.date;
+          if(!touched.has(k)) continue;
+          if(seen.has(k)) throw new Error('Conflito remoto');
+          seen.add(k);
+        }
+        for(const row of (remote.assignments||[]) as ShiftAssignment[]){
+          if(Object.hasOwn(pending.assignments,row.id) && row.providerId && !touched.has(row.providerId+':'+row.date) &&
+             pending.assignments[row.id]?.providerId!==row.providerId) throw new Error('Conflito remoto');
+        }
+        countSync('writes');
         transaction.set(ref, sanitizeForFirestore(payload), { merge: true });
       }, { maxAttempts: 1 });
       const current = readPendingScheduleWrite();
@@ -1200,7 +1236,9 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
       return true;
     } catch (error: any) {
       const quotaExceeded = error?.code === 'resource-exhausted';
-      setScheduleSyncError(quotaExceeded
+      setScheduleSyncError(error?.message==='Conflito remoto' || error?.message==='Mês fechado'
+        ? 'Há uma alteração mais recente ou um mês fechado. Confira a escala com o gestor antes de reenviar.'
+        : quotaExceeded
         ? 'A cota diária do Firebase foi atingida. As alterações estão salvas neste navegador e aguardam sincronização.'
         : 'Não foi possível sincronizar. As alterações estão salvas neste navegador para uma nova tentativa.');
       scheduleRetryAfter.current = Date.now() + (quotaExceeded ? 60 * 60 * 1000 : 60 * 1000);
@@ -1215,6 +1253,14 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
     }
   }
 
+  const resolvePending=()=>{
+    if(!isLeaderAuthenticated || scheduleWriteInFlight.current) return;
+    const pending=readPendingScheduleWrite();
+    if(!pending || !confirm('Usar a versão do servidor para todas as edições pendentes da escala? Uma cópia das pendências ficará guardada neste navegador.')) return;
+    localStorage.setItem('escala.conflict.'+Date.now(),JSON.stringify(pending));
+    storePendingScheduleWrite(null);
+    window.location.reload();
+  };
   const retryScheduleSync = () => {
     scheduleRetryAfter.current = 0;
     void flushPendingScheduleWrites();
@@ -1293,7 +1339,7 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
 
     const isAuthorized = Boolean(
       isMatchingAccountPin ||
-      (isConfiguredLeaderName && isMasterPin) ||
+      (leaderAccounts.length===0 && isConfiguredLeaderName && isMasterPin) ||
       (!currentStoredName && leaderAccounts.length === 0 && isMasterPin)
     );
 
@@ -1315,6 +1361,8 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
   // Register Leader Account & PIN (First Access — NEVER creates a row in `providers` / schedule!)
   const registerLeader = async (name: string, pin: string): Promise<boolean> => {
     const cleanPin = pin.trim();
+    const {auth}=await import('../lib/firebase');
+    if(!auth.currentUser?.emailVerified || auth.currentUser.email!=='jfs10219@hotmail.com') return false;
     const cleanName = name.trim().toUpperCase();
     if (!cleanPin || !cleanName || cleanPin.length !== 4) return false;
 
@@ -1416,6 +1464,8 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
   };
 
   const logoutLeader = () => {
+    void import('../lib/firebase').then(({auth})=>auth.signOut());
+    past.current=[]; future.current=[];
     setIsLeaderAuthenticated(false);
     setRoleState('provider');
     setLeaderName(null);
@@ -1523,15 +1573,18 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
     await syncToFirebase({ providers: updated });
   };
 
-  const createShiftSaleOffer = (data: {
+  const createShiftSaleOffer = async (data: {
     shiftAssignmentId: string;
     providerId: string;
     date: string;
     price: number;
     note?: string;
     sellerWhatsapp?: string;
-  }): string => {
+  }): Promise<string> => {
     const seller = providers.find(p => p.id === data.providerId);
+    if (closed(data.date) || !seller || (!isLeaderAuthenticated && authenticatedProviderId!==seller.id) ||
+        !assignments.some(a=>a.id===data.shiftAssignmentId && a.providerId===seller.id && a.date===data.date && eligible(a,swapRequests)) ||
+        shiftSaleOffers.some(o=>o.status==='available' && o.shiftAssignmentId===data.shiftAssignmentId)) return '';
     const newOffer: ShiftSaleOffer = {
       id: `sale-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       shiftAssignmentId: data.shiftAssignmentId,
@@ -1545,97 +1598,50 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
       createdAt: new Date().toISOString(),
     };
 
-    const updated = [newOffer, ...shiftSaleOffers];
-    setShiftSaleOffers(updated);
-    localStorage.setItem(STORAGE_KEYS.SHIFT_SALES, JSON.stringify(updated));
-
-    if (data.sellerWhatsapp && seller && (!seller.whatsapp || seller.whatsapp !== data.sellerWhatsapp)) {
-      updateProviderWhatsapp(data.providerId, data.sellerWhatsapp);
-    }
-
-    syncToFirebase({ shiftSaleOffers: updated });
-    return newOffer.id;
+    if(readPendingScheduleWrite()) throw new Error('Sincronize a escala antes de anunciar.');
+    const ref=doc(db,'schedule_store','main');
+    return runTransaction(db,async tx=>{
+      const remote=(await tx.get(ref)).data();
+      const offers:ShiftSaleOffer[]=remote?.shiftSaleOffers||[];
+      if(!remote || remote.publishedMonths?.['closed-'+data.date.slice(0,7)] || remote.publishedMonths?.[data.date.slice(0,7)]===false ||
+        !remote.assignments?.some((a:ShiftAssignment)=>a.id===data.shiftAssignmentId && a.providerId===seller.id && a.date===data.date && eligible(a,remote.swapRequests||[])) ||
+        offers.some(o=>o.status==='available' && o.shiftAssignmentId===data.shiftAssignmentId)) return '';
+      tx.set(ref,sanitizeForFirestore({shiftSaleOffers:[newOffer,...offers],updatedAt:newOffer.createdAt}),{merge:true});
+      return newOffer.id;
+    });
   };
 
   const buyShiftSaleOffer = async (offerId: string, buyerProviderId: string): Promise<boolean> => {
-    const offer = shiftSaleOffers.find(o => o.id === offerId);
-    if (!offer || offer.status !== 'available') return false;
-
-    const buyer = providers.find(p => p.id === buyerProviderId);
-    if (!buyer) return false;
-
-    // 1. Mark offer as sold
-    const updatedOffers: ShiftSaleOffer[] = shiftSaleOffers.map(o => {
-      if (o.id === offerId) {
-        return {
-          ...o,
-          status: 'sold' as ShiftSaleStatus,
-          buyerProviderId,
-          buyerProviderName: buyer.name,
-          soldAt: new Date().toISOString(),
-        };
-      }
-      return o;
+    if (!authenticatedProviderId || authenticatedProviderId!==buyerProviderId)
+      throw new Error('Entre com seu perfil de atendente para assumir um plantão.');
+    if (readPendingScheduleWrite()) throw new Error('Sincronize as alterações pendentes antes da compra.');
+    const ref=doc(db,'schedule_store','main');
+    await runTransaction(db, async tx=>{
+      const remote=(await tx.get(ref)).data();
+      const offers:ShiftSaleOffer[]=remote?.shiftSaleOffers || [];
+      const offer=offers.find(o=>o.id===offerId);
+      const buyer:Provider=remote?.providers?.find((p:Provider)=>p.id===buyerProviderId);
+      if (!offer || !buyer || !remote) throw new Error('Oferta indisponível.');
+      if (remote.publishedMonths?.['closed-'+offer.date.slice(0,7)] || remote.publishedMonths?.[offer.date.slice(0,7)]===false) throw new Error('Mês fechado.');
+      const next=transfer(offer,buyer,remote.assignments,remote.swapRequests || []);
+      const stamp=new Date().toISOString();
+      const changes=collectAssignmentChanges(remote.assignments,next,shiftTypes,departments,stamp,buyer.name);
+      tx.set(ref,sanitizeForFirestore({assignments:next,cellChanges:changes,updatedAt:stamp,lastUpdatedBy:buyer.name,
+        shiftSaleOffers:offers.map(o=>o.id===offerId ? {...o,status:'sold',buyerProviderId,buyerProviderName:buyer.name,soldAt:stamp} : o)
+      }),{merge:true});
     });
-
-    // 2. Transfer the assignment to the buyer
-    let assignmentFound = false;
-    const formattedPrice = offer.price.toLocaleString('pt-BR', { minimumFractionDigits: 2 });
-    const updatedAssignments = assignments.map(a => {
-      if (a.id === offer.shiftAssignmentId || (a.providerId === offer.providerId && a.date === offer.date)) {
-        assignmentFound = true;
-        return {
-          ...a,
-          providerId: buyerProviderId,
-          notes: `Plantão adquirido de ${offer.providerName} (R$ ${formattedPrice})`,
-          workModality: (a.workModality || 'presencial') as WorkModality,
-          updatedAt: new Date().toISOString(),
-        };
-      }
-      return a;
-    });
-
-    let finalAssignments = updatedAssignments;
-    if (!assignmentFound) {
-      finalAssignments = [
-        ...updatedAssignments,
-        {
-          id: `asg-sale-${Date.now()}`,
-          providerId: buyerProviderId,
-          shiftTypeId: 'st-t',
-          departmentId: 'dept-1',
-          date: offer.date,
-          status: 'confirmed' as const,
-          workModality: 'presencial' as const,
-          notes: `Plantão adquirido de ${offer.providerName} (R$ ${formattedPrice})`,
-          createdAt: new Date().toISOString(),
-        }
-      ];
-    }
-
-    setShiftSaleOffers(updatedOffers);
-    setAssignments(finalAssignments);
-    localStorage.setItem(STORAGE_KEYS.SHIFT_SALES, JSON.stringify(updatedOffers));
-    localStorage.setItem(STORAGE_KEYS.ASSIGNMENTS, JSON.stringify(finalAssignments));
-
-    await syncToFirebase({
-      shiftSaleOffers: updatedOffers,
-      assignments: finalAssignments,
-    });
-
     return true;
   };
 
-  const cancelShiftSaleOffer = (offerId: string) => {
-    const updated: ShiftSaleOffer[] = shiftSaleOffers.map(o => {
-      if (o.id === offerId) {
-        return { ...o, status: 'cancelled' as ShiftSaleStatus };
-      }
-      return o;
-    });
-    setShiftSaleOffers(updated);
-    localStorage.setItem(STORAGE_KEYS.SHIFT_SALES, JSON.stringify(updated));
-    syncToFirebase({ shiftSaleOffers: updated });
+  const cancelShiftSaleOffer = async (offerId:string)=>{
+    const ref=doc(db,'schedule_store','main');
+    return runTransaction(db,async tx=>{
+      const offers:ShiftSaleOffer[]=(await tx.get(ref)).data()?.shiftSaleOffers || [];
+      const offer=offers.find(o=>o.id===offerId);
+      if(!offer || offer.status!=='available' || (!isLeaderAuthenticated && offer.providerId!==authenticatedProviderId)) return false;
+      tx.set(ref,{shiftSaleOffers:offers.map(o=>o.id===offerId?{...o,status:'cancelled'}:o),updatedAt:new Date().toISOString()},{merge:true});
+      return true;
+    }).catch(()=>false);
   };
 
   const setRole = (newRole: UserRole) => {
@@ -1700,13 +1706,58 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
   };
 
   // Add Assignment
+  type Edit={before?:ShiftAssignment; after?:ShiftAssignment; owner:string};
+  const past=useRef<Edit[]>([]);
+  const future=useRef<Edit[]>([]);
+  const closed=(date:string)=>!!publishedMonths['closed-'+date.slice(0,7)];
+  const remember=(before?:ShiftAssignment,after?:ShiftAssignment)=>{
+    past.current.push({before,after,owner:leaderName||''});
+    future.current=[];
+  };
+  const undoEdit=(redo=false)=>{
+    if(!isLeaderAuthenticated) return;
+    const stack=redo?future:past;
+    const edit=stack.current.at(-1);
+    if(!edit || edit.owner!==(leaderName||'')) return;
+    const source=redo?edit.before:edit.after;
+    const target=redo?edit.after:edit.before;
+    const cell=(source||target)!;
+    if(closed(cell.date)) return;
+    const current=assignments.find(a=>a.providerId===cell.providerId && a.date===cell.date);
+    if(current && !reviewDay(current,target?.shiftTypeId==='st-t')) return;
+    if(!jsonValuesEqual(current??null,source??null)) return alert('O dia mudou desde a edição. Confira o histórico.');
+    const updated=assignments.filter(a=>a.id!==cell.id);
+    if(target) updated.push(target);
+    stack.current.pop();
+    (redo?past:future).current.push(edit);
+    setAssignments(updated);
+    void syncToFirebase({assignments:updated});
+  };
+  function reviewDay(a:ShiftAssignment,work:boolean){
+    const p=providers.find(p=>p.id===a.providerId);
+    if(!p) return false;
+    if(shiftSaleOffers.some(o=>o.status==='available' && o.shiftAssignmentId===a.id) ||
+      swapRequests.some(r=>r.status==='pending_supervisor' && [r.requesterShiftId,r.targetShiftId].includes(a.id))){
+      alert('Cancele a venda ou resolva a troca antes de editar este dia.');
+      return false;
+    }
+    if(!work || a.shiftTypeId==='st-t') return true;
+    const others=assignments.filter(row=>row.providerId===p.id && row.shiftTypeId==='st-t');
+    const risks:string[]=[];
+    if((p.regime||'12x36')==='12x36' && others.some(row=>Math.abs(Date.parse(row.date)-Date.parse(a.date))===86400000)) risks.push('descanso inferior a 36h');
+    if(p.maxMonthlyHours && (others.filter(row=>row.date.slice(0,7)===a.date.slice(0,7)).length+1)*(p.regime==='5x2'?8:12)>p.maxMonthlyHours) risks.push('limite mensal excedido');
+    return !risks.length || confirm(p.name+' · '+risks.join(', ')+'. Confirmar mesmo assim?');
+  }
   const addAssignment = (data: Omit<ShiftAssignment, 'id' | 'createdAt'>): string => {
+    if (!isLeaderAuthenticated || closed(data.date) || assignments.some(a=>a.providerId===data.providerId && a.date===data.date)) return '';
     const id = `shift-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
     const newAssignment: ShiftAssignment = {
       ...data,
       id,
       createdAt: new Date().toISOString(),
     };
+    if(!reviewDay({...newAssignment,shiftTypeId:''},newAssignment.shiftTypeId==='st-t')) return '';
+    remember(undefined,newAssignment);
     const updated = [...assignments, newAssignment];
     setAssignments(updated);
     syncToFirebase({ assignments: updated });
@@ -1715,16 +1766,24 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
 
   // Update Assignment
   const updateAssignment = (id: string, updates: Partial<ShiftAssignment>) => {
+    const before=assignments.find(a=>a.id===id);
+    if(!before || closed(before.date)) return;
+    if (!isLeaderAuthenticated || !reviewDay(before,updates.shiftTypeId==='st-t')) return;
     const updated = assignments.map(a =>
       a.id === id ? { ...a, ...updates, updatedAt: new Date().toISOString() } : a
     );
+    remember(before,updated.find(a=>a.id===id));
     setAssignments(updated);
     syncToFirebase({ assignments: updated });
   };
 
   // Delete Assignment
   const deleteAssignment = (id: string) => {
+    const before=assignments.find(a=>a.id===id);
+    if(!before || closed(before.date)) return;
+    if (!isLeaderAuthenticated || !reviewDay(before,false)) return;
     const updated = assignments.filter(a => a.id !== id);
+    remember(before,updated.find(a=>a.id===id));
     setAssignments(updated);
     syncToFirebase({ assignments: updated });
   };
@@ -1883,7 +1942,10 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
     reason: string;
   }) => {
     const requesterShift = assignments.find(a => a.id === data.requesterShiftId);
-    if (!requesterShift || !requesterShift.providerId) return;
+    if (!requesterShift || !requesterShift.providerId || (!isLeaderAuthenticated && requesterShift.providerId!==authenticatedProviderId)) throw new Error('Entre no perfil titular do plantão.');
+    if(closed(requesterShift.date) || (data.targetDate && closed(data.targetDate)) ||
+       shiftSaleOffers.some(o=>o.status==='available' && [data.requesterShiftId,data.targetShiftId].includes(o.shiftAssignmentId)))
+      throw new Error('Mês fechado ou plantão à venda. Revise a solicitação.');
 
     const newSwap: SwapRequest = {
       id: `swap-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
@@ -1912,6 +1974,8 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
     const swap = swapRequests.find(s => s.id === swapId);
     if (!swap) return;
 
+    if(!isLeaderAuthenticated || swap.status!=='pending_supervisor' || closed(swap.requesterDate) || (swap.targetDate && closed(swap.targetDate))) return;
+    if(shiftSaleOffers.some(o=>o.status==='available' && [swap.requesterShiftId,swap.targetShiftId].includes(o.shiftAssignmentId))) return alert('Há um plantão à venda nessa troca.');
     const reqName = providers.find(p => p.id === swap.requesterProviderId)?.name || 'Colaborador';
     const tgtName = providers.find(p => p.id === swap.targetProviderId)?.name || 'Colaborador';
 
@@ -1938,6 +2002,12 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
       });
     }
 
+    for(const shift of updatedAssignments.filter(a=>[swap.requesterShiftId,swap.targetShiftId].includes(a.id))){
+      const conflicts=updatedAssignments.filter(a=>a.id!==shift.id && a.providerId===shift.providerId && a.date===shift.date);
+      if(conflicts.some(a=>a.shiftTypeId!=='st-d')) return alert('Já existe um plantão na data.');
+      const original=assignments.find(a=>a.id===shift.id)!;
+      updatedAssignments=updatedAssignments.map(a=>conflicts.includes(a)?{...a,providerId:original.providerId}:a);
+    }
     const updatedSwaps = swapRequests.map(s =>
       s.id === swapId ? { ...s, status: 'approved' as const, reviewedAt: new Date().toISOString() } : s
     );
@@ -2223,8 +2293,21 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
     return publishedMonths[key] ?? true;
   };
 
+  const setMonthStatus=async(key:string,status:string)=>{
+    if(!isLeaderAuthenticated || readPendingScheduleWrite()) return alert('Sincronize as alterações antes de alterar a publicação.');
+    const locked=publishedMonths['closed-'+key];
+    const reason=locked ? prompt('Justificativa para reabrir o mês')?.trim() : '';
+    if(locked && !reason) return;
+    const updated={...publishedMonths,[key]:status!=='draft',['closed-'+key]:status==='closed'};
+    if(await syncToFirebase({publishedMonths:{[key]:status!=='draft',['closed-'+key]:status==='closed'}},true)){
+      recordChanges({['publicação:'+key+'-01']:{before:locked?'Fechado':publishedMonths[key]===false?'Rascunho':'Publicado',
+        after:({closed:'Fechado',draft:'Rascunho',published:'Publicado'}[status]||status)+' '+reason,changedAt:new Date().toISOString(),changedBy:leaderName||'Gestor'}});
+      setPublishedMonths(updated);
+    }else alert('Não foi possível salvar a publicação.');
+  };
   const toggleMonthPublishStatus = (year: number, monthIndex: number) => {
     const key = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
+    if(!isLeaderAuthenticated || publishedMonths['closed-'+key]) return;
     const current = isMonthPublished(year, monthIndex);
     const updated = { ...publishedMonths, [key]: !current };
     setPublishedMonths(updated);
@@ -2540,6 +2623,8 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
     });
   };
 
+  const visibleAssignments=React.useMemo(()=>isLeaderAuthenticated ? assignments :
+    assignments.filter(a=>publishedMonths[a.date.slice(0,7)]!==false),[isLeaderAuthenticated,assignments,publishedMonths]);
   return (
     <ScheduleContext.Provider
       value={{
@@ -2583,13 +2668,13 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
         hasPendingScheduleChanges: pendingScheduleWrite !== null,
         isSavingSchedule,
         scheduleSyncError,
-        retryScheduleSync,
+        retryScheduleSync,resolvePending,
         lastUpdatedAt,
         lastUpdatedBy,
         providers,
         shiftTypes,
         departments,
-        assignments,
+        assignments:visibleAssignments,
         cellChanges,
         swapRequests,
         scheduleRequests,
@@ -2597,7 +2682,7 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
         shiftSaleOffers,
         isPublished,
         setIsPublished,
-        publishedMonths,
+        publishedMonths, setMonthStatus, undoEdit,
         isMonthPublished,
         toggleMonthPublishStatus,
 
@@ -2611,7 +2696,7 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
         updateProviderWhatsapp,
 
         weekendColumns,
-        weekendAssignments,
+        weekendAssignments:isLeaderAuthenticated?weekendAssignments:Object.fromEntries(Object.entries(weekendAssignments).filter(([date])=>publishedMonths[date.slice(0,7)]!==false)),
         addWeekendColumn,
         renameWeekendColumn,
         deleteWeekendColumn,

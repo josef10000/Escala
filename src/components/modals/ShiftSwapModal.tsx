@@ -87,7 +87,8 @@ export const ShiftSwapModal: React.FC<ShiftSwapModalProps> = ({
 
     const chosenTargetShift = targetWorkShifts.find(s => s.id === targetShiftId);
 
-    requestSwap({
+    try {
+      requestSwap({
       requesterShiftId: chosenShift.id,
       requesterDate: chosenShift.date,
       targetProviderId,
@@ -96,6 +97,10 @@ export const ShiftSwapModal: React.FC<ShiftSwapModalProps> = ({
       reason: reason.trim(),
     });
 
+    } catch(error){
+      setErrorMsg(error instanceof Error?error.message:'Não foi possível solicitar a troca.');
+      return;
+    }
     setIsSuccess(true);
     setTimeout(() => {
       setIsSuccess(false);
