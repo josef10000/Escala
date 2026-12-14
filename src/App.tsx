@@ -322,7 +322,7 @@ function ScheduleAppContent() {
       />
 
       {activeModule !== 'escala' ? (
-        <div className="pt-[108px] xl:pt-16 flex-1 flex flex-col min-h-0 overflow-hidden">
+        <div className="pt-[106px] md:pt-[114px] xl:pt-16 flex-1 flex flex-col min-h-0 overflow-hidden">
           <ScheduleSyncNotice />
           <Suspense fallback={<ModuleLoadingFallback />}>
             {activeModule === 'gestor_feedbacks' ? (
@@ -344,7 +344,7 @@ function ScheduleAppContent() {
       ) : (
         <>
           {/* 📱 MOBILE ESCALA VIEW (< 768px) — Plugged into the same unified Navbar shell */}
-          {!isUnifiedSchedule && <div className="md:hidden pt-[98px] flex-1 flex flex-col bg-[#090A0F]">
+          {!isUnifiedSchedule && <div className="md:hidden pt-[106px] flex-1 flex flex-col bg-[#090A0F]">
           <ScheduleSyncNotice />
             <div className="px-3.5 pt-3">{viewSwitcher}</div>
             <Suspense fallback={<ModuleLoadingFallback />}>
@@ -365,7 +365,7 @@ function ScheduleAppContent() {
 
           {/* Shared schedule views support signed-in users on mobile, tablet and desktop. */}
           <div className={`${isUnifiedSchedule ? 'flex' : 'hidden md:flex'} flex-col flex-1`}>
-            <main className="flex-1 max-w-[1680px] w-full mx-auto px-4 sm:px-6 pt-28 xl:pt-20 pb-10 space-y-4">
+            <main className="flex-1 max-w-[1680px] w-full mx-auto px-4 sm:px-6 pt-[122px] md:pt-[130px] xl:pt-20 pb-10 space-y-4">
               <ScheduleSyncNotice />
               {viewMode !== 'escala' && viewSwitcher}
               <Suspense fallback={<ModuleLoadingFallback />}>

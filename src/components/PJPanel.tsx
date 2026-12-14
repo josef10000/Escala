@@ -10,16 +10,33 @@ const labels={day:'Folga pontual',week:'Semana de folga',preference:'Indisponibi
 const status={cancelled:'Retirada',approved:'Aprovada',rejected:'Recusada',received:'Recebida'};
 const money=(n:number)=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const field='min-w-0 rounded-lg bg-zinc-900 border border-white/10 p-2 text-sm text-white [color-scheme:dark]';
-const action='rounded-lg bg-cyan-400/10 px-3 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-400/20 disabled:opacity-40';
-const section='space-y-3 rounded-xl bg-white/[0.035] p-4';
+const action='rounded-lg bg-[#32d5ce] px-3 py-2.5 text-xs font-semibold text-[#052c30] hover:bg-cyan-200 disabled:bg-zinc-800 disabled:text-zinc-400';
+const section='space-y-4 rounded-xl border border-white/10 bg-[#171b24] p-4 sm:p-5';
 export function PJPanel({central=false}:{central?:boolean}){
  const {authenticatedProviderId:id,isLeaderAuthenticated:admin,operations,leaderName}=useSchedule();
  const [open,set]=useState(false);
+ const trigger=React.useRef<HTMLButtonElement>(null);
+ useEffect(()=>{
+   if(!open)return;
+   const previous=document.body.style.overflow;
+   document.body.style.overflow='hidden';
+   const root=document.getElementById('root');
+   const inert=root?.inert;
+   if(root)root.inert=true;
+   const onKey=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.stopPropagation();set(false)}};
+   window.addEventListener('keydown',onKey,true);
+   return ()=>{
+     window.removeEventListener('keydown',onKey,true);
+     document.body.style.overflow=previous;
+     if(root)root.inert=!!inert;
+     trigger.current?.focus({preventScroll:true});
+   };
+ },[open]);
  const actor=admin?'Gestor · '+leaderName:id;
  if(!actor)return null;
  const count=Object.values(operations).filter(e=>!e.status && (e.kind==='handover'?e.target===actor:admin&&['day','week'].includes(e.kind))).length;
  return <>
- <button className="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-xs text-cyan-300 hover:bg-cyan-400/10" onClick={()=>set(true)}>
+ <button ref={trigger} aria-haspopup="dialog" className="inline-flex items-center gap-2 rounded-lg px-2 py-2 text-xs text-cyan-300 hover:bg-cyan-400/10" onClick={()=>set(true)}>
   <ClipboardList size={15}/>{central?'Passagem de turno':admin?'Gestão PJ':'Minha escala PJ'}{count>0 && <b>{count}</b>}
  </button>
  {open && createPortal(<Panel actor={actor} central={central} close={()=>set(false)}/>,document.body)}
@@ -76,10 +93,10 @@ function Panel({actor,central,close}:{actor:string;central:boolean;close:()=>voi
  {e.kind==='preference'&&!e.status&&e.owner===actor&&<button disabled={busy} className={action} onClick={()=>save({...e,status:'cancelled'})}>Retirar indisponibilidade</button>}
  </p>);
  return <div className="fixed inset-0 z-[110] flex justify-end bg-black/60" onClick={e=>{e.stopPropagation();close()}}>
- <aside role="dialog" aria-label="Operação PJ" className="w-full max-w-2xl overflow-y-auto bg-[#101218] p-4 text-sm text-zinc-300 sm:p-6 space-y-4 [&_h3]:font-bold [&_h3]:text-white" onClick={e=>e.stopPropagation()}>
- <button aria-label="Fechar operação" className="float-right" onClick={e=>{e.stopPropagation();close()}}><X size={19}/></button>
- <h2 className="text-lg font-bold text-white">Operação PJ · {key.split('-').reverse().join('/')}</h2>
- <nav className="flex flex-wrap gap-2">{[...(admin?['Resumo','Solicitações','Cobertura']:['Meu mês','Solicitações']),'Passagem'].map(t=><button key={t} className={t===tab?action:'px-2 text-xs'} onClick={()=>{select(t);note('');tell('')}}>{t}</button>)}</nav>
+ <aside role="dialog" aria-modal="true" aria-label="Operação PJ" className="w-full max-w-2xl overflow-y-auto overscroll-contain border-l border-white/10 bg-[#101218] p-4 text-sm text-zinc-300 sm:p-6 space-y-4 [&_h3]:font-bold [&_h3]:text-white" onClick={e=>e.stopPropagation()}>
+ <button aria-label="Fechar operação" autoFocus className="float-right rounded-lg p-2 hover:bg-white/10" onClick={e=>{e.stopPropagation();close()}}><X size={19}/></button>
+ <h2 className="text-xl font-bold text-white">Operação PJ · {key.split('-').reverse().join('/')}</h2>
+ <nav aria-label="Seções PJ" className="flex flex-wrap gap-1 border-b border-white/10 pb-3">{[...(admin?['Resumo','Solicitações','Cobertura']:['Meu mês','Solicitações']),'Passagem'].map(t=><button key={t} aria-pressed={t===tab} className="rounded-lg px-2 py-2 text-xs font-medium hover:bg-white/5 aria-pressed:bg-cyan-400/10 aria-pressed:text-cyan-300 sm:px-3"  onClick={()=>{select(t);note('');tell('')}}>{t}</button>)}</nav>
  {message && <p role="status" className="text-cyan-300">{message}</p>}
  {tab==='Meu mês' && <section className={section}>
  <h3>{person(actor)}</h3>

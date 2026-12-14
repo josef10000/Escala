@@ -35,7 +35,8 @@ import {
   ArrowLeftRight,
   Activity,
   ShieldCheck,
-  MessageSquare,
+  CalendarDays,
+  ListFilter,
   Coins,
   Sparkles,
   SlidersHorizontal,
@@ -142,6 +143,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
   const [newExit, setNewExit] = useState('19h00');
 
   // Row density: 'spacious' (Amplo) or 'compact' (Compacto)
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [rowDensity, setRowDensity] = useState<'spacious' | 'compact'>(()=>localStorage.getItem('escala.density')==='compact'?'compact':'spacious');
   useEffect(()=>localStorage.setItem('escala.density',rowDensity),[rowDensity]);
   const locked=publishedMonths['closed-'+monthKey(currentYear,currentMonthIndex)];
@@ -474,30 +476,37 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
             ) : 'Consulte e organize a escala da equipe'}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-3">{viewSwitcher}<PJPanel/><ScheduleInsights/></div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">{viewSwitcher}<PJPanel/><ScheduleInsights/></div>
       </header>
 
       {/* One control row scrolls horizontally on smaller screens. The menu stays accessible. */}
-      <section aria-label="Filtros da escala" className="flex items-center gap-2 rounded-xl bg-[#12141A]/70 px-3 py-2 sm:px-4">
-        <div className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:thin]">
-          <div className="flex min-w-max items-center gap-2 whitespace-nowrap">
-          <div className="flex items-center gap-1">
+      <section aria-label="Filtros da escala" className="flex flex-wrap items-center gap-1 rounded-xl bg-[#14171f] border border-white/[.08] px-1 py-1.5 sm:gap-2 sm:px-3">
+          <div className="flex items-center gap-0 sm:gap-1">
             <button type="button" onClick={goToPreviousMonth} title="Mês Anterior" aria-label="Mês anterior" className="rounded-lg p-2 text-zinc-400 hover:bg-white/5 hover:text-white">
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <span className="min-w-[130px] text-center text-sm font-semibold text-white">{monthName} {currentYear}</span>
+            <span className="sm:min-w-[130px] text-center text-xs sm:text-sm font-semibold text-white">{monthName} {currentYear}</span>
             <button type="button" onClick={goToNextMonth} title="Próximo Mês" aria-label="Próximo mês" className="rounded-lg p-2 text-zinc-400 hover:bg-white/5 hover:text-white">
               <ChevronRight className="h-4 w-4" />
             </button>
-            <button type="button" onClick={goToToday} className="ml-1 rounded-lg px-2.5 py-2 text-xs text-zinc-300 hover:bg-white/5 hover:text-white">Hoje</button>
+            <button type="button" onClick={goToToday} className="rounded-lg px-1.5 sm:px-2.5 py-2 text-xs text-zinc-300 hover:bg-white/5 hover:text-white">Hoje</button>
           </div>
+          <button type="button" aria-expanded={filtersOpen} aria-controls="schedule-options" aria-label="Filtros da escala"
+            onClick={() => setFiltersOpen(open => !open)}
+            className="ml-auto flex items-center gap-2 rounded-lg px-2 py-2 text-xs font-medium text-zinc-300 aria-expanded:bg-cyan-400/10 aria-expanded:text-cyan-300 xl:hidden">
+            <ListFilter size={18} /><span className="hidden sm:inline">Filtros</span>
+            {(filters.searchQuery || activeRegime !== '12x36' || filters.teamGroup && filters.teamGroup !== 'all') &&
+              <span className="h-2 w-2 rounded-full bg-cyan-300" />}
+          </button>
+          <div id="schedule-options" className={`order-last w-full flex-wrap items-center gap-2 border-t border-white/10 pt-2 xl:order-none xl:w-auto xl:flex-1 xl:border-0 xl:pt-0 xl:flex ${filtersOpen ? 'flex' : 'hidden'}`}>
           <div role="group" aria-label="Regime da escala" className="flex shrink-0 items-center gap-1 text-xs font-semibold">
             {([{ id: '12x36', label: '12×36' }, { id: '5x2', label: '5×2' }, { id: 'weekend', label: 'Fim de Semana' }] as const).map(regime => (
               <button key={regime.id} type="button" aria-pressed={activeRegime === regime.id} onClick={() => setActiveRegime(regime.id)} className={`rounded-lg px-3 py-2 transition-colors ${activeRegime === regime.id ? 'bg-[#00d2d3]/15 text-[#00d2d3]' : 'text-zinc-400 hover:bg-white/5 hover:text-white'}`}>
                 {regime.label}
               </button>
             ))}
-          </div>          {activeRegime === '12x36' && (
+          </div>
+          {activeRegime === '12x36' && (
             <div role="group" aria-label="Turma da escala" className="flex items-center gap-1 text-xs">
               {([{ id: 'all', label: 'Todas' }, { id: 'turma_a', label: 'Turma A' }, { id: 'turma_b', label: 'Turma B' }] as const).map(team => (
                 <button key={team.id} type="button" aria-pressed={(filters.teamGroup || 'all') === team.id} onClick={() => setFilters(f => ({ ...f, teamGroup: team.id }))} className={`rounded-lg px-2.5 py-2 transition-colors ${(filters.teamGroup || 'all') === team.id ? 'bg-white/[0.08] font-semibold text-white' : 'text-zinc-400 hover:bg-white/5 hover:text-white'}`}>
@@ -507,18 +516,17 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
             </div>
           )}
             {activeRegime !== 'weekend' ? (
-              <div className="relative ml-auto w-52 shrink-0">
+              <div className="relative w-full sm:ml-auto sm:w-52 shrink-0">
                 <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
-                <input type="search" aria-label="Buscar colaborador ou função" value={filters.searchQuery} onChange={e => setFilters(f => ({ ...f, searchQuery: e.target.value }))} placeholder="Buscar colaborador ou função..." className="w-full rounded-lg bg-white/[0.04] py-2 pl-7 pr-7 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:ring-1 focus:ring-[#00d2d3]/60" />
+                <input type="search" aria-label="Buscar colaborador ou função" value={filters.searchQuery} onChange={e => setFilters(f => ({ ...f, searchQuery: e.target.value }))} placeholder="Buscar na escala" className="w-full rounded-lg bg-white/[0.04] py-2 pl-7 pr-7 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:ring-1 focus:ring-[#00d2d3]/60" />
                 {filters.searchQuery && <button type="button" aria-label="Limpar busca" onClick={() => setFilters(f => ({ ...f, searchQuery: '' }))} className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white"><X className="h-3.5 w-3.5" /></button>}
               </div>
             ) : <span className="py-2 text-xs text-zinc-500">Visualizando sábados e domingos</span>}
           </div>
-        </div>
         {activeRegime !== 'weekend' && (
               <details className="relative shrink-0 text-xs" onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.open = false; }}>
-                <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-2.5 py-2 text-zinc-300 hover:bg-white/5 hover:text-white [&::-webkit-details-marker]:hidden">
-                  <SlidersHorizontal className="h-3.5 w-3.5" /> Visualização <ChevronDown className="h-3 w-3" />
+                <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-1.5 sm:px-2.5 py-2 text-zinc-300 hover:bg-white/5 hover:text-white [&::-webkit-details-marker]:hidden">
+                  <SlidersHorizontal className="h-3.5 w-3.5" /> <span className="sr-only sm:not-sr-only">Visualização</span> <ChevronDown className="hidden sm:block h-3 w-3" />
                 </summary>
                 <div className="absolute right-0 top-full z-40 mt-2 w-52 rounded-xl border border-white/10 bg-[#191c24] p-2 shadow-xl">
                   <p className="px-2 py-1 text-[10px] uppercase tracking-wider text-zinc-500">Altura das linhas</p>
@@ -542,7 +550,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
       ) : (
         <>
           {/* Essential states remain visible. Secondary states are available on demand. */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 text-[11px] text-zinc-400">
+          <div className="flex flex-wrap items-center gap-x-2 sm:gap-x-4 gap-y-1 px-1 text-[11px] text-zinc-400">
             <span className="flex items-center gap-1.5"><span className="flex h-4 w-4 items-center justify-center rounded bg-[#00d2d3] text-[10px] font-bold text-[#003731]">T</span>Trabalho</span>
             <span className="flex items-center gap-1.5"><span className="flex h-4 w-4 items-center justify-center rounded bg-zinc-800 text-[10px] font-bold text-zinc-400">D</span>Folga</span>
             <span className="flex items-center gap-1.5"><span className="flex h-4 w-4 items-center justify-center rounded bg-[#1A1D24] text-zinc-500">-</span>Sem escala</span>
@@ -650,18 +658,18 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
         </div>
 
         {/* Scrollable table container */}
-        <div className="max-h-[70vh] overflow-auto">
-          <table className="w-full text-left border-collapse select-none">
+        <div role="region" aria-label="Escala por dia" tabIndex={0} className="schedule-scroll max-h-[70vh] overflow-auto">
+          <table className="duty-grid w-full text-left border-separate border-spacing-0 select-none">
             <thead className="sticky top-0 z-30">
               <tr className="border-b border-white/[0.08] text-[11px] font-bold uppercase tracking-wider text-zinc-400 bg-[#161820]">
                 {/* Sticky Collaborator column */}
-                <th className="sticky left-0 z-20 bg-[#161820] py-3 px-3.5 w-[190px] min-w-[190px] max-w-[190px] md:w-auto md:min-w-[210px] md:max-w-none border-r border-white/[0.08]">
-                  COLABORADORES {activeRegime} ({displayedProviders.length})
+                <th className="sticky left-0 z-20 bg-[#161820] py-3 px-3.5 w-40 min-w-40 max-w-40 md:w-[260px] md:min-w-[260px] md:max-w-[260px] xl:w-[312px] xl:min-w-[312px] xl:max-w-[312px] border-r border-white/[0.08]">
+                  Equipe {activeRegime} ({displayedProviders.length})
                 </th>
-                <th className="py-3 px-2 text-center w-16 text-zinc-400 font-medium border-r border-white/[0.06]">
+                <th className="py-3 px-2 text-center hidden md:table-cell w-16 text-zinc-400 font-medium border-r border-white/[0.06]">
                   ENTRADA
                 </th>
-                <th className="py-3 px-2 text-center w-16 text-zinc-400 font-medium border-r border-white/[0.08]">
+                <th className="py-3 px-2 text-center hidden md:table-cell w-16 text-zinc-400 font-medium border-r border-white/[0.08]">
                   SAÍDA
                 </th>
 
@@ -675,7 +683,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                   return (
                     <th
                       key={d.dateStr}
-                      className={`py-2 px-1 text-center min-w-[38px] transition-colors border-r border-white/[0.04] ${
+                      className={`py-2 px-1 text-center min-w-[40px] transition-colors border-r border-white/[0.04] ${
                         isDayToday
                           ? 'bg-[#00d2d3]/[0.08] text-[#00d2d3]'
                           : isWeekend
@@ -683,16 +691,16 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                           : 'text-zinc-400'
                       }`}
                     >
-                      <div className="text-[12px] font-black">
+                      <div className="text-sm font-bold">
                         {isDayToday && <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#00d2d3] mr-0.5" />}
-                        {d.dayNumber}º
+                        {d.dayNumber}
                       </div>
-                      <div className="text-[10px] font-bold opacity-80 uppercase">
+                      <div className="text-[10px] font-medium tracking-normal uppercase">
                         {weekDayName}
                       </div>
                       {/* Clean Minimum Coverage Alert */}
                       <div
-                        className={`text-[9px] font-mono font-bold mt-0.5 tracking-tight ${
+                        className={`flex items-center gap-0.5 justify-center text-[10px] font-medium mt-0.5 tracking-normal ${
                           dayWorkersCount === 0
                             ? 'text-rose-400 bg-rose-500/15 rounded px-0.5'
                             : dayWorkersCount < 3
@@ -701,7 +709,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                         }`}
                         title={`${dayWorkersCount} atendente(s) escalado(s) neste dia`}
                       >
-                        👥{dayWorkersCount}
+                        <Users size={12} aria-hidden />{dayWorkersCount}
                       </div>
                     </th>
                   );
@@ -729,23 +737,24 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                     className={`transition-colors hover:bg-white/[0.02] ${isSelected ? 'bg-white/[0.015]' : ''}`}
                   >
                     {/* Sticky Collaborator Name & Initials */}
-                    <td className={`sticky left-0 z-10 ${isSelf?'bg-[#10282c]':'bg-[#12141A]'} w-[190px] min-w-[190px] max-w-[190px] md:w-auto md:min-w-[210px] md:max-w-none border-r border-white/[0.08] ${rowDensity === 'compact' ? 'py-1 px-2' : 'py-2.5 px-3'}`}>
+                    <td className={`sticky left-0 z-10 ${isSelf?'bg-[#10282c]':'bg-[#12141A]'} w-40 min-w-40 max-w-40 md:w-[260px] md:min-w-[260px] md:max-w-[260px] xl:w-[312px] xl:min-w-[312px] xl:max-w-[312px] border-r border-white/[0.08] ${rowDensity === 'compact' ? 'py-1 px-2' : 'py-2.5 px-3'}`}>
                       <div className="flex items-center gap-2">
                         <div className={`rounded-xl bg-[#1A1D24] border border-white/[0.08] hidden md:flex items-center justify-center font-bold text-white shrink-0 ${rowDensity === 'compact' ? 'w-6 h-6 text-[10px]' : 'w-8 h-8 text-xs'}`}>
                           {getInitials(provider.name)}
                         </div>
                         <div className="min-w-0 flex-1 flex flex-col items-start md:flex-row md:items-center md:justify-between gap-1 group/prov">
                           <div className="min-w-0 w-full md:w-auto flex-1">
-                            <div className="flex items-center gap-1.5">
-                              <span title={provider.name} className={`font-bold text-white truncate ${rowDensity === 'compact' ? 'text-[11px]' : 'text-xs'}`}>
+                            <div className="flex flex-wrap md:flex-nowrap items-center gap-1.5">
+                              <span title={provider.name} className={`font-semibold text-white md:line-clamp-2 leading-snug ${rowDensity === 'compact' ? 'text-[11px]' : 'text-xs'}`}>
                                 {provider.name}
                               </span>
                               {isSelf && (
-                                <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black bg-[#00d2d3] text-[#003731]">
+                                <span className="hidden md:inline px-1.5 py-0.2 rounded-full text-[9px] font-black bg-[#00d2d3] text-[#003731]">
                                   VOCÊ
                                 </span>
                               )}
                             </div>
+                            <span className="block text-[10px] text-zinc-400 md:hidden">{provider.entryTime || '07h00'} – {provider.exitTime || '19h00'}</span>
                             {rowDensity !== 'compact' && (
                               <div className="flex items-center gap-1 whitespace-nowrap text-[10px] md:text-[11px] text-zinc-400">
                                 <span>{plantõesCount} plantões ({hoursCount}h)</span>
@@ -758,7 +767,7 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                                   className="text-zinc-400 hover:text-[#00d2d3] transition-colors cursor-pointer"
                                   title="Ver calendário"
                                 >
-                                  <MessageSquare className="w-3 h-3 inline" />
+                                  <CalendarDays className="w-3.5 h-3.5 inline" />
                                 </button>
                               </div>
                             )}
@@ -799,12 +808,12 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                     </td>
 
                     {/* Entrada */}
-                    <td className={`text-center font-medium border-r border-white/[0.06] text-zinc-400 ${rowDensity === 'compact' ? 'py-1 px-1 text-[10px]' : 'py-2 px-2 text-[11px]'}`}>
+                    <td className={`hidden md:table-cell text-center font-medium border-r border-white/[0.06] text-zinc-400 ${rowDensity === 'compact' ? 'py-1 px-1 text-[10px]' : 'py-2 px-2 text-[11px]'}`}>
                       {provider.entryTime || '07h00'}
                     </td>
 
                     {/* Saída */}
-                    <td className={`text-center font-medium border-r border-white/[0.08] text-zinc-400 ${rowDensity === 'compact' ? 'py-1 px-1 text-[10px]' : 'py-2 px-2 text-[11px]'}`}>
+                    <td className={`hidden md:table-cell text-center font-medium border-r border-white/[0.08] text-zinc-400 ${rowDensity === 'compact' ? 'py-1 px-1 text-[10px]' : 'py-2 px-2 text-[11px]'}`}>
                       {provider.exitTime || '19h00'}
                     </td>
 
@@ -822,18 +831,18 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                       if (shift) {
                         if (shift.shiftTypeId === 'st-d') {
                           code = 'D';
-                          chipStyle = 'bg-gradient-to-b from-[#2e313d] to-[#1a1c26] text-[#c0c4d6] font-bold border-t border-white/10 border-b-2 border-b-black/90 shadow-md active:translate-y-[1px]';
+                          chipStyle = 'bg-[#262b37] text-[#cbd2e1] font-semibold';
                         } else if (shift.workModality === 'home_office') {
                           code = 'HO';
-                          chipStyle = 'bg-gradient-to-b from-[#7026e8] to-[#4514a1] text-white font-bold border-t border-purple-300/40 border-b-2 border-b-[#2a0b69] shadow-[0_3px_8px_rgba(112,38,232,0.4)] active:translate-y-[1px]';
+                          chipStyle = 'bg-[#6741bb] text-white font-bold';
                         } else {
                           code = 'T';
-                          chipStyle = 'bg-gradient-to-b from-[#00f2f3] to-[#00a6a7] text-[#002723] font-black border-t border-white/60 border-b-2 border-b-[#005e5d] shadow-[0_3px_8px_rgba(0,210,211,0.14)] active:translate-y-[1px]';
+                          chipStyle = 'bg-[#32d5ce] text-[#062a30] font-bold';
                         }
                       }
 
                       if (saleOffer && code === 'T') {
-                        chipStyle = 'bg-gradient-to-b from-amber-300 via-amber-400 to-amber-600 text-black font-black border-t border-white/70 border-b-2 border-b-amber-950 shadow-[0_4px_12px_rgba(245,158,11,0.5)] active:translate-y-[1px]';
+                        chipStyle = 'bg-amber-300 text-black font-bold';
                       }
 
                       return (
@@ -863,10 +872,10 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                           }}
                           onTouchEnd={cancelTouch} onTouchMove={cancelTouch} onTouchCancel={cancelTouch}
                           onContextMenu={e => handleOpenCellEditor(e, provider, d.dateStr, d.dayNumber)}
-                          className={`text-center border-r border-[#1a1c28] cursor-pointer transition-all bg-[#090a10] shadow-[inset_0_2px_4px_rgba(0,0,0,0.85)] ${
+                          className={`text-center border-r border-[#1a1c28] cursor-pointer transition-colors hover:bg-white/10 ${
                             rowDensity === 'compact' ? 'py-0.5 px-0.5' : 'py-1.5 px-1'
                           } ${
-                            isDayToday ? 'bg-[#00d2d3]/[0.08]' : ''
+                            isDayToday ? 'bg-[#00d2d3]/[0.12]' : ''
                           } ${isCellSelected ? 'ring-2 ring-[#00d2d3] ring-inset' : ''}`}
                           title={
                             saleOffer
@@ -877,13 +886,13 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
                           <div className="flex items-center justify-center relative">
                             {cellChange && <span aria-hidden="true" className="absolute top-0 left-0 w-1 h-1 rounded-full bg-amber-300" />}
                             {code === '-' ? (
-                              <span className={`text-zinc-600 font-medium flex items-center justify-center hover:text-zinc-400 ${rowDensity === 'compact' ? 'w-5 h-5 text-[10px]' : 'w-7 h-7 text-xs'}`}>
+                              <span className={`text-zinc-600 font-medium flex items-center justify-center hover:text-zinc-400 ${rowDensity === 'compact' ? 'w-6 h-6 text-[10px]' : 'w-7 h-7 text-xs'}`}>
                                 -
                               </span>
                             ) : (
                               <div
                                 className={`rounded-lg flex items-center justify-center transition-all duration-150 active:translate-y-[1px] active:shadow-inner relative ${chipStyle} ${
-                                  rowDensity === 'compact' ? 'w-5 h-5 text-[10px]' : 'w-7 h-7 text-xs'
+                                  rowDensity === 'compact' ? 'w-6 h-6 text-[10px]' : 'w-7 h-7 text-xs'
                                 }`}
                               >
                                 {code}
@@ -907,11 +916,11 @@ export const EscalaGridView: React.FC<EscalaGridViewProps> = ({
         </div>
 
         {/* Table footer bar: Count, Average, Quinzena toggles, CSV */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 border-t border-white/[0.08] bg-[#161820] text-xs text-zinc-400">
-          <div className="flex items-center gap-2">
-            <span>Exibindo {displayedProviders.length} de {regimeProviders.length} colaboradores cadastrados</span>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 px-2 sm:px-4 py-3 border-t border-white/[0.08] bg-[#161820] text-xs text-zinc-400">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>Exibindo {displayedProviders.length} de {regimeProviders.length} colaboradores</span>
             <span className="text-zinc-600">•</span>
-            <span>Média mensal da equipe: <strong className="text-zinc-200">{avgShifts} plantões ({avgHours}h)</strong></span>
+            <span>Média da equipe · <strong className="text-zinc-200">{avgShifts} plantões ({avgHours}h)</strong></span>
           </div>
 
           <div className="flex items-center gap-2 self-end sm:self-auto">

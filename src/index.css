@@ -1,5 +1,26 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: Inter;
+  src: url('/fonts/inter.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-weight-black: 750;
+  --font-weight-extrabold: 720;
+  --tracking-wider: .045em;
+  --tracking-widest: .065em;
+  --color-zinc-400: #b1b6c4;
+  --color-zinc-500: #969dad;
+  --color-neutral-400: #b3b7c1;
+  --color-neutral-500: #989ead;
+  --color-slate-500: #98a6ba;
+  --color-gray-500: #9aa2b3;
+}
+
 @layer base {
   :root {
     color-scheme: dark;
@@ -7,11 +28,11 @@
   }
   
   html {
-    font-family: 'Geist', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: var(--font-sans);
   }
 
   body {
-    font-family: 'Geist', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: var(--font-sans);
     background-color: #090A0F;
     color: #e3e1e9;
     -webkit-font-smoothing: antialiased;
@@ -36,28 +57,58 @@
   }
 }
 
-.central-shell {
-  font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
-  letter-spacing: 0.005em;
-  -webkit-font-smoothing: antialiased;
+@media screen {
+  :root {
+    --text-xs: .84375rem;
+    --text-xs--line-height: 1.4;
+    --text-sm: .9375rem;
+    --text-sm--line-height: 1.45;
+    --text-xl: 1.375rem;
+    --text-2xl: 1.625rem;
+  }
+
+  /* Small metadata and compact labels share a readable floor across modules. */
+  :is(.text-\[6\.5px\], .text-\[7px\], .text-\[8px\], .text-\[9px\], .text-\[10px\]) {
+    font-size: .75rem;
+    line-height: 1.3;
+  }
+  :is(.text-\[11px\], .text-\[12px\]) {
+    font-size: .8125rem;
+    line-height: 1.35;
+  }
+  .text-\[13px\] { font-size: .875rem; }
+  :where(h1, h2, h3) { text-wrap: balance; }
+  h1 { letter-spacing: -.035em; line-height: 1.22; }
+  h2, h3 { letter-spacing: -.018em; }
+  :is(.text-white\/25, .text-white\/35, .text-white\/40, .text-white\/45, .text-white\/50, .text-white\/55) {
+    color: #a2a9b8;
+  }
+  :is(table, time, .tabular-nums, input[type=number]) { font-variant-numeric: tabular-nums; }
+  :where(button, summary, select, a[href]):not(:disabled) { cursor: pointer; }
+  :is(input, textarea)::placeholder { color: #949cae; opacity: 1; }
+  :focus-visible {
+    outline: 2px solid #57e0dc;
+    outline-offset: 2px;
+  }
+  :is(input, select, textarea):focus-visible { outline-offset: -2px; }
+  :is(input, textarea, select) { accent-color: #28d4cd; }
+  ::-webkit-scrollbar-thumb { background: #495366; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
 }
 
-.central-shell h1,
-.central-shell h2,
-.central-shell h3,
-.central-shell h4 {
-  font-family: 'Plus Jakarta Sans', 'DM Sans', system-ui, sans-serif;
-  letter-spacing: -0.015em;
-  text-wrap: balance;
+@media screen and (max-width: 767px) {
+  :is(input:not([type=checkbox],[type=radio]), textarea, select) { font-size: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
-.central-shell .font-mono,
-.central-shell .tabular-nums {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Realistic 3D Card Flip Physics & Specular Glare */
+/* Keep both sides of each technician card in the same grid cell. */
 .card-3d-stage {
   min-width: 0;
   width: 100%;
@@ -72,8 +123,7 @@
   width: 100%;
   transform-style: preserve-3d;
   -webkit-transform-style: preserve-3d;
-  transition: transform 0.78s cubic-bezier(0.22, 1.14, 0.36, 1);
-  will-change: transform;
+  transition: transform 0.36s ease-out;
 }
 
 .card-3d-rotator.is-flipped {
@@ -96,47 +146,6 @@
 
 .card-3d-face-back {
   transform: rotateY(180deg) translateZ(1px);
-}
-
-@keyframes card-glare-sweep {
-  0% {
-    transform: translateX(-140%) skewX(-22deg);
-    opacity: 0;
-  }
-  25% {
-    opacity: 0.55;
-  }
-  75% {
-    opacity: 0.35;
-  }
-  100% {
-    transform: translateX(220%) skewX(-22deg);
-    opacity: 0;
-  }
-}
-
-.card-3d-glare {
-  position: absolute;
-  inset: 0;
-  width: 55%;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.08) 35%,
-    rgba(255, 255, 255, 0.22) 50%,
-    rgba(255, 255, 255, 0.08) 65%,
-    transparent 100%
-  );
-  pointer-events: none;
-  opacity: 0;
-}
-
-.card-3d-rotator.is-flipped .card-3d-face-back .card-3d-glare {
-  animation: card-glare-sweep 0.85s ease-out 0.12s 1;
-}
-
-.card-3d-rotator:not(.is-flipped) .card-3d-face-front .card-3d-glare-return {
-  animation: card-glare-sweep 0.75s ease-out 0.1s 1;
 }
 
 @media print {
@@ -176,4 +185,18 @@
     border: 1px solid #cbd5e1 !important;
     color: #0f172a !important;
   }
+}
+
+@media screen {
+  .duty-grid tr > :first-child { box-shadow: 4px 0 10px #0002; }
+  .duty-grid tbody td { border-bottom: 1px solid #ffffff0e; }
+  .duty-grid [data-schedule-cell] { border-right-color: #ffffff0a; }
+  .duty-grid thead { background-color: #161820; }
+  .duty-grid thead th { letter-spacing: .02em; }
+  .schedule-scroll { scrollbar-color: #525e73 #10131c; }
+  .card-3d-stage .font-mono { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
+}
+@media screen and (max-width: 767px) {
+  .duty-grid tr > :first-child { padding-inline: .5rem; }
+  .duty-grid [data-schedule-cell] { min-width: 42px; }
 }

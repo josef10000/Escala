@@ -114,7 +114,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               setViewMode('escala');
             }}
             aria-label="OminiHub — início"
-            className="relative flex h-12 w-[160px] shrink-0 items-center overflow-hidden sm:h-14 sm:w-[240px]"
+            className="relative flex h-12 w-[140px] min-[375px]:w-[160px] shrink-0 items-center overflow-hidden sm:h-14 sm:w-[208px] 2xl:w-[240px]"
           >
             <img
               src="/assets/aistudio/1-Photoroom_fd21f84e.png"
@@ -229,12 +229,12 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={onOpenCommandMenu}
-              className="h-8 px-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-white/70 hover:text-white text-xs font-medium border border-white/[0.08] flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+              className="h-9 px-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-white/70 hover:text-white text-xs font-medium border border-white/[0.08] flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
               title="Busca rápida global (Ctrl + K)"
             >
               <Search className="w-3.5 h-3.5 text-[#00d2d3]" />
-              <span className="hidden xl:inline text-zinc-400 text-[11px]">Buscar</span>
-              <kbd className="hidden sm:inline-block px-1.5 py-0.2 text-[9px] font-mono font-bold text-zinc-400 bg-white/[0.06] border border-white/10 rounded">
+              <span className="hidden 2xl:inline text-zinc-400 text-[11px]">Buscar</span>
+              <kbd className="hidden lg:inline-block px-1.5 py-0.2 text-[9px] font-mono font-bold text-zinc-400 bg-white/[0.06] border border-white/10 rounded">
                 Ctrl K
               </kbd>
             </button>
@@ -245,7 +245,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={onOpenShareModal}
-              className="hidden sm:flex h-8 w-8 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-white/70 hover:text-white border border-white/[0.08] items-center justify-center transition-colors cursor-pointer shrink-0"
+              className="hidden sm:flex h-9 w-9 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-white/70 hover:text-white border border-white/[0.08] items-center justify-center transition-colors cursor-pointer shrink-0"
               title="Compartilhar Escala com a equipe"
             >
               <Share2 className="w-3.5 h-3.5" />
@@ -259,7 +259,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 type="button"
                 onClick={() => setIsGestorDrawerOpen(prev => !prev)}
-                className={`h-8.5 px-3 rounded-2xl flex items-center gap-2 text-xs font-bold transition-all cursor-pointer backdrop-blur-xl border shadow-md active:scale-98 ${
+                className={`h-10 px-3 rounded-2xl flex items-center gap-2 text-xs font-bold transition-all cursor-pointer backdrop-blur-xl border shadow-md active:scale-98 ${
                   isGestorDrawerOpen
                     ? 'bg-cyan-500/25 text-white border-cyan-400/50 shadow-cyan-500/20 ring-1 ring-cyan-400/30'
                     : 'bg-gradient-to-r from-cyan-500/15 via-teal-500/10 to-emerald-500/15 text-cyan-300 hover:text-white border-cyan-400/30 hover:border-cyan-400/50'
@@ -486,7 +486,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={onOpenLeaderAuth}
-              className="h-8 px-2.5 sm:px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-white/70 hover:text-white text-xs font-medium border border-white/[0.08] flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+              className="h-9 px-2.5 sm:px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] text-white/70 hover:text-white text-xs font-medium border border-white/[0.08] flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
               title="Clique para acessar como Gestor/Líder da escala"
             >
               <Lock className="w-3.5 h-3.5 text-white/40" />
@@ -509,7 +509,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     onOpenCollaboratorAuth();
                   }
                 }}
-                className="h-8.5 px-3 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] hover:border-white/[0.20] backdrop-blur-md flex items-center gap-2.5 transition-all cursor-pointer group shrink-0"
+                className="h-10 px-3 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] hover:border-white/[0.20] backdrop-blur-md flex items-center gap-2.5 transition-all cursor-pointer group shrink-0"
                 title="Clique para ver ou editar seu perfil (Telefone, PIX, Senha ou Sair)"
               >
                 <div className="w-6 h-6 rounded-full bg-cyan-400 text-slate-950 font-bold text-[10px] flex items-center justify-center font-mono shadow-xs shrink-0">
@@ -519,8 +519,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <div className="text-xs font-semibold text-white truncate leading-tight group-hover:text-cyan-300">
                     {displayUser.name}
                   </div>
-                  <div className="text-[9px] font-mono text-cyan-400/80 uppercase tracking-wider leading-none mt-0.5">
-                    {isLeaderAuthenticated ? 'GESTOR' : 'COLABORADOR'}
+                  <div className="text-[10px] font-medium text-cyan-300 leading-none mt-0.5">
+                    {isLeaderAuthenticated ? 'Gestor' : 'Colaborador'}
                   </div>
                 </div>
               </button>
@@ -528,7 +528,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 type="button"
                 onClick={onOpenCollaboratorAuth}
-                className="h-8.5 px-2.5 sm:px-3.5 rounded-2xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 hover:text-white border border-cyan-400/25 hover:border-cyan-400/40 backdrop-blur-md text-xs font-semibold flex items-center gap-1.5 sm:gap-2 transition-all cursor-pointer shadow-xs active:scale-98 shrink-0"
+                className="h-10 px-2.5 sm:px-3.5 rounded-2xl bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 hover:text-white border border-cyan-400/25 hover:border-cyan-400/40 backdrop-blur-md text-xs font-semibold flex items-center gap-1.5 sm:gap-2 transition-all cursor-pointer shadow-xs active:scale-98 shrink-0"
                 title="Entrar no seu perfil de colaborador"
               >
                 <UserIcon className="w-3.5 h-3.5 text-cyan-400" />
@@ -546,49 +546,49 @@ export const Navbar: React.FC<NavbarProps> = ({
         <button
           type="button"
           onClick={() => setActiveModule('escala')}
-          className={`flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer border ${
+          className={`flex items-center justify-center gap-1 py-2 px-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer border ${
             activeModule === 'escala'
               ? 'bg-[#00d2d3]/15 text-white border-[#00d2d3]/35 shadow-xs'
               : 'text-zinc-400 hover:text-white border-transparent'
           }`}
         >
-          <Calendar className={`w-3.5 h-3.5 shrink-0 ${activeModule === 'escala' ? 'text-[#00d2d3]' : 'text-zinc-400'}`} />
+          <Calendar className={`hidden min-[380px]:block w-3.5 h-3.5 shrink-0 ${activeModule === 'escala' ? 'text-[#00d2d3]' : 'text-zinc-400'}`} />
           <span className="truncate">Escala</span>
         </button>
         <button
           type="button"
           onClick={() => setActiveModule('prestadores_regional')}
-          className={`flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer border ${
+          className={`flex items-center justify-center gap-1 py-2 px-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer border ${
             activeModule === 'prestadores_regional'
               ? 'bg-[#00d2d3]/15 text-white border-[#00d2d3]/35 shadow-xs'
               : 'text-zinc-400 hover:text-white border-transparent'
           }`}
         >
-          <Users className={`w-3.5 h-3.5 shrink-0 ${activeModule === 'prestadores_regional' ? 'text-[#00d2d3]' : 'text-zinc-400'}`} />
+          <Users className={`hidden min-[380px]:block w-3.5 h-3.5 shrink-0 ${activeModule === 'prestadores_regional' ? 'text-[#00d2d3]' : 'text-zinc-400'}`} />
           <span className="truncate">Técnicos</span>
         </button>
         <button
           type="button"
           onClick={() => setActiveModule('pontos_fixos')}
-          className={`flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer border ${
+          className={`flex items-center justify-center gap-1 py-2 px-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer border ${
             activeModule === 'pontos_fixos'
               ? 'bg-[#00d2d3]/15 text-white border-[#00d2d3]/35 shadow-xs'
               : 'text-zinc-400 hover:text-white border-transparent'
           }`}
         >
-          <MapPin className={`w-3.5 h-3.5 shrink-0 ${activeModule === 'pontos_fixos' ? 'text-[#00d2d3]' : 'text-zinc-400'}`} />
+          <MapPin className={`hidden min-[380px]:block w-3.5 h-3.5 shrink-0 ${activeModule === 'pontos_fixos' ? 'text-[#00d2d3]' : 'text-zinc-400'}`} />
           <span className="truncate">Pontos</span>
         </button>
         <button
           type="button"
           onClick={() => setActiveModule('central_inteligencia')}
-          className={`flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer border ${
+          className={`flex items-center justify-center gap-1 py-2 px-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer border ${
             activeModule === 'central_inteligencia'
               ? 'bg-[#00d2d3]/15 text-white border-[#00d2d3]/35 shadow-xs'
               : 'text-zinc-400 hover:text-white border-transparent'
           }`}
         >
-          <Activity className={`w-3.5 h-3.5 shrink-0 ${activeModule === 'central_inteligencia' ? 'text-[#00d2d3]' : 'text-zinc-400'}`} />
+          <Activity className={`hidden min-[380px]:block w-3.5 h-3.5 shrink-0 ${activeModule === 'central_inteligencia' ? 'text-[#00d2d3]' : 'text-zinc-400'}`} />
           <span className="truncate">Central</span>
         </button>
       </nav>

@@ -490,24 +490,12 @@ ${p.observacao ? `OBS: ${p.observacao}` : ''}`.trim();
             setIsQuickMsgOpen(false);
             setIsFlipped(true);
           }}
-          className={`card-3d-face card-3d-face-front relative rounded-3xl p-4 sm:p-5 flex flex-col justify-between transition-shadow duration-300
-            bg-gradient-to-b from-white/[0.07] via-white/[0.03] to-[#0c0e14]/95
-            hover:from-white/[0.11] hover:via-white/[0.05] hover:to-[#0f1118]/98
-            backdrop-blur-2xl
+          inert={isFlipped}
+          className={`card-3d-face card-3d-face-front relative rounded-2xl p-4 sm:p-5 flex flex-col justify-between
+            bg-[#151922] transition-colors duration-200 hover:border-cyan-400/40
             border border-white/[0.12] ${gradeTokens.borderAccent}
-            shadow-[0_12px_40px_0_rgba(0,0,0,0.45)]
-            hover:shadow-[0_22px_54px_0_rgba(0,0,0,0.68)]
             ${isFlipped ? 'pointer-events-none select-none' : 'cursor-pointer'}`}
         >
-          {/* Clipped background effects & return glare sweep */}
-          <div className="absolute inset-0 rounded-3xl overflow-hidden pointer-events-none">
-            <div className="card-3d-glare card-3d-glare-return" />
-            <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-white/40 to-transparent" />
-            <div
-              className={`absolute -top-16 -right-16 w-44 h-44 rounded-full bg-gradient-to-br ${regStyle.glow} to-transparent blur-3xl opacity-60 group-hover/card:opacity-100 transition-opacity duration-500`}
-            />
-          </div>
-
           <div className="relative z-10 flex-1 flex flex-col">
             {/* Top Header: Code & Region Pill + Metallic Grade Crest + Action Toolbar */}
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
@@ -519,7 +507,7 @@ ${p.observacao ? `OBS: ${p.observacao}` : ''}`.trim();
                 <span
                   className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold font-mono uppercase tracking-wide border backdrop-blur-md ${regStyle.badge} truncate max-w-[140px]`}
                 >
-                  <span className={`w-1.5 h-1.5 rounded-full ${regStyle.dot} animate-pulse shrink-0`} />
+                  <span className={`w-1.5 h-1.5 rounded-full ${regStyle.dot} shrink-0`} />
                   <span className="truncate"><HighlightText text={p.regiao} query={searchQuery} /></span>
                 </span>
               </div>
@@ -975,22 +963,11 @@ ${p.observacao ? `OBS: ${p.observacao}` : ''}`.trim();
         {/* BACK FACE (COMPACT 2-TAB PANEL + METALLIC CREST)      */}
         {/* ===================================================== */}
         <div
-          className={`card-3d-face card-3d-face-back relative rounded-3xl p-4 sm:p-5 flex flex-col justify-between
-            bg-gradient-to-br from-[#0e1016] via-[#11131a] to-[#090A0F]
-            backdrop-blur-2xl
-            border border-white/[0.16]
-            shadow-[0_24px_60px_rgba(0,0,0,0.75)]
+          inert={!isFlipped}
+          className={`card-3d-face card-3d-face-back relative rounded-2xl p-4 sm:p-5 flex flex-col justify-between
+            bg-[#121620] border border-white/[0.16]
             ${!isFlipped ? 'pointer-events-none select-none' : ''}`}
         >
-          {/* Clipped Specular Glare & Grade Glow */}
-          <div className="absolute inset-0 rounded-3xl overflow-hidden pointer-events-none">
-            <div className="card-3d-glare" />
-            <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-transparent via-white/45 to-transparent" />
-            <div
-              className={`absolute -top-20 -right-14 w-52 h-52 rounded-full bg-gradient-to-br ${gradeTokens.backGlow} to-transparent blur-3xl opacity-90`}
-            />
-          </div>
-
           <div className="relative z-10 space-y-3">
             {/* Back Header: Back Button + Tech Info + Large Grade Crest */}
             <div className="flex items-start justify-between gap-2.5">

@@ -20,7 +20,6 @@ import {
   Check,
   Building2,
   Home,
-  CheckCircle2,
   Moon,
   AlertCircle,
   Coins,
@@ -62,7 +61,6 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
 
   const days = getMonthDaysArray(currentYear, currentMonthIndex);
   const monthName = MONTH_NAMES_PT[currentMonthIndex];
-  const monthNameUpper = monthName.toUpperCase();
 
   // Shifts of this provider in current month
   const providerShifts = assignments.filter(a => {
@@ -190,39 +188,17 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
         swipe.current=null;
       }}>
       
-      <PJPanel/>
-      <div className="bg-[#12141A] border border-white/[0.08] rounded-2xl p-4 sm:p-5 shadow-sm relative overflow-hidden">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 relative z-10">
-          
-          {/* Left Title & Breadcrumb */}
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-[11px] font-bold text-zinc-400 tracking-wider uppercase">
-              <span>ESCALA {provider.regime || '12x36'}</span>
-              <span className="text-zinc-600">•</span>
-              <span>{provider.role}</span>
-              <span className="text-zinc-600">•</span>
-              <span className="text-[#00d2d3] flex items-center gap-1.5 font-semibold">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#00d2d3] shadow-[0_0_6px_#00d2d3]" />
-                {lastUpdatedAt ? 'Atualização '+new Date(lastUpdatedAt).toLocaleString('pt-BR') : 'Escala local'}
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-              <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-                Meu Calendário
-              </h1>
-              <span className="text-base sm:text-lg font-bold text-zinc-400">
-                {monthName} de {currentYear}
-              </span>
-            </div>
-
-            <p className="text-xs text-zinc-400 max-w-2xl">
-              {provider.name}
-            </p>
-          </div>
-
-          {/* Right Action Controls */}
-          <div className="flex flex-wrap items-center gap-2">
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-xl sm:text-2xl font-bold text-white">Meu calendário</h1>
+          <PJPanel/>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
+          <strong className="font-semibold text-zinc-200">{provider.name}</strong>
+          <span>{provider.role} · {provider.regime || '12x36'} · {range(provider)}</span>
+          <span className="text-[10px]">{lastUpdatedAt ? 'Atualizado em '+new Date(lastUpdatedAt).toLocaleString('pt-BR') : 'Escala local'}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 border-y border-white/10 py-3">
             {/* Month Navigator */}
             <div className="flex items-center bg-[#1A1D24] border border-white/[0.08] rounded-xl p-0.5">
               <button
@@ -232,9 +208,9 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
-              <div className="px-3 py-1 flex items-center gap-2 text-xs font-bold text-white tracking-wide">
+              <div className="px-1 sm:px-3 py-1 flex items-center gap-2 text-xs font-semibold text-white">
                 <CalendarIcon className="w-3.5 h-3.5 text-[#00d2d3]" />
-                <span>{monthNameUpper} {currentYear}</span>
+                <span>{monthName} {currentYear}</span>
               </div>
               <button
                 onClick={goToNextMonth}
@@ -261,7 +237,7 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
                 }`}
               >
                 <Grid className="w-3.5 h-3.5 text-[#00d2d3]" />
-                <span>Grade Mensal</span>
+                <span>Grade<span className="hidden sm:inline"> mensal</span></span>
               </button>
               <button
                 onClick={() => setViewStyle('list')}
@@ -270,7 +246,7 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
                 }`}
               >
                 <List className="w-3.5 h-3.5 text-zinc-400" />
-                <span>Lista Detalhada</span>
+                <span>Lista<span className="hidden sm:inline"> detalhada</span></span>
               </button>
             </div>
 
@@ -290,7 +266,7 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
                 className="flex items-center gap-1.5 px-3.5 py-1.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-black rounded-xl text-xs font-bold transition-all cursor-pointer shadow-sm shadow-amber-500/20"
               >
                 <Coins className="w-3.5 h-3.5 text-black" />
-                <span>Vender Plantão</span>
+                <span>Vender plantão</span>
               </button>
             )}
 
@@ -300,44 +276,19 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
               className="flex items-center gap-1.5 px-3.5 py-1.5 bg-[#00d2d3] hover:bg-[#57f1db] text-[#003731] rounded-xl text-xs font-bold transition-all cursor-pointer shadow-sm shadow-[#00d2d3]/20"
             >
               <ArrowLeftRight className="w-3.5 h-3.5 text-[#003731]" />
-              <span>Pedir Troca</span>
+              <span>Pedir troca</span>
             </button>
-          </div>
         </div>
       </div>
 
-      {/* 2. LEGEND STRIP */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#12141A] border border-white/[0.08] py-2 px-4 rounded-xl text-xs text-zinc-300">
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          <span className="text-zinc-500 font-bold uppercase tracking-wider text-[11px]">LEGENDA:</span>
-
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1A1D24] border border-white/[0.06]">
-            <span className="w-2 h-2 rounded-full bg-[#00d2d3]" />
-            <span className="text-xs font-medium">Trabalha (T) <span className="text-zinc-500">{range(provider)}</span></span>
-          </div>
-
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1A1D24] border border-white/[0.06]">
-            <span className="w-2 h-2 rounded-full bg-zinc-500" />
-            <span className="text-xs font-medium">Descanso (D) <span className="text-zinc-500">Folga</span></span>
-          </div>
-
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1A1D24] border border-white/[0.06]">
-            <span className="w-2 h-2 rounded-full bg-[#a855f7]" />
-            <span className="text-xs font-medium">Home Office (HO)</span>
-          </div>
-
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1A1D24] border border-white/[0.06]">
-            <span className="w-2 h-2 rounded-full bg-slate-400" />
-            <span className="text-xs font-medium">Sem escala (–)</span>
-          </div>
+      {viewStyle==='grid' && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-zinc-300">
+          <span><b className="text-cyan-300">T</b> Trabalho</span>
+          <span><b>D</b> Folga</span>
+          <span><b className="text-purple-300">HO</b> Home office</span>
+          <span>– Sem escala ({days.filter(d=>!getShiftForDate(d.dateStr)).length})</span>
         </div>
-
-        <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
-          <CheckCircle2 className="w-3.5 h-3.5 text-[#00d2d3]" />
-          <span>{days.filter(d=>!getShiftForDate(d.dateStr)).length} dias sem escala</span>
-        </div>
-      </div>
-
+      )}
       <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-zinc-300">
         {isCurrentViewingMonth && <strong className="text-cyan-300">Hoje · {label(getShiftForDate(todayDateStr))}</strong>}
         <span>Repassados · {outgoing.length}</span><span>Assumidos · {incoming.length}</span>
@@ -373,7 +324,7 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
           {prevMonthDays.map((pmd, idx) => (
             <div
               key={`prev-${idx}`}
-              className="min-w-0 min-h-[90px] sm:min-h-[125px] p-1 sm:p-2.5 bg-[#0e1015]/60 flex flex-col justify-between opacity-40 select-none"
+              className="min-w-0 min-h-[68px] sm:min-h-[106px] p-1 sm:p-2.5 bg-[#0e1015]/60 flex flex-col justify-between opacity-40 select-none"
             >
               <div className="text-xs font-bold text-zinc-500">
                 {String(pmd.dayNumber).padStart(2, '0')}
@@ -398,7 +349,7 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
             return (
               <div
                 key={d.dateStr}
-                className={`min-w-0 min-h-[90px] sm:min-h-[125px] p-1 sm:p-2.5 flex flex-col justify-between transition-colors relative group ${
+                className={`min-w-0 min-h-[68px] sm:min-h-[106px] p-1 sm:p-2.5 flex flex-col justify-between transition-colors relative group ${
                   isToday
                     ? 'bg-[#00d2d3]/[0.03] ring-1 ring-[#00d2d3]/50'
                     : isWeekend
@@ -433,7 +384,7 @@ export const PersonalMonthlyCalendar: React.FC<PersonalMonthlyCalendarProps> = (
 
                 <div className={`rounded-md p-1 text-center text-xs font-semibold ${isWork ? isHomeOffice ? 'bg-purple-500/15 text-purple-300' : 'bg-cyan-500/10 text-cyan-300' : 'text-zinc-400'}`}>
                   <span className="sm:hidden">{isWork ? isHomeOffice?'HO':'T' : shift?.shiftTypeId==='st-d'?'D':'–'}</span>
-                  <span className="hidden sm:block">{label(shift)}</span>
+                  <span className="hidden sm:block break-words">{label(shift)}</span>
                   {isWork && <span className="hidden lg:block text-[10px]">{range(provider)}</span>}
                 </div>
               </div>
